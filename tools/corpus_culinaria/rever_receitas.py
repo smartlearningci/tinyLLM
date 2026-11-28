@@ -4,6 +4,7 @@ import csv
 import json
 import sqlite3
 import html
+import re
 from pathlib import Path
 from http.server import HTTPServer, BaseHTTPRequestHandler
 from urllib.parse import parse_qs, urlsplit
@@ -18,10 +19,20 @@ def main():
     with (folder/"revisao.csv").open(encoding="utf-8-sig") as f:
         rows = [r for r in csv.DictReader(f) if r["issue"] in {"quantity_uncertain","quantity_position_review"}]
     recipes = {}
+    entries = {}
     with (folder/"receitas_normalizadas.jsonl").open(encoding="utf-8") as f:
         for line in f:
             r = json.loads(line)
             recipes[r["url"]] = r["original"]
+            entries[r["url"]] = r["normalized"].get("ingredient_entries", [])
+    flagged_count = len(rows)
+    existing = {(r["url"], r["field"]) for r in rows}
+    for url, recipe in recipes.items():
+        for i, original in enumerate(recipe["ingredients"]):
+            field = f"ingredients[{i}]"
+            if (url, field) not in existing:
+                rows.append(dict(url=url, field=field, original=original, issue="manual_review"))
+    lookup = {(r["url"], r["field"]): i for i,r in enumerate(rows)}
     db = sqlite3.connect(folder/"correcoes.sqlite")
     db.execute("""CREATE TABLE IF NOT EXISTS history (
         id INTEGER PRIMARY KEY, url TEXT, field TEXT, issue TEXT,
@@ -44,22 +55,50 @@ def main():
         def do_GET(self):
             done=latest()
             q=parse_qs(urlsplit(self.path).query)
-            pending=[i for i,r in enumerate(rows) if key(r) not in done]
+            pending=[i for i,r in enumerate(rows[:flagged_count]) if key(r) not in done]
             if "i" in q:
                 try: i=int(q["i"][0])
                 except ValueError: i=-1
             else: i=pending[0] if pending else -1
-            n=len(rows)-len(pending)
-            top=f"<h1>Revisão de ingredientes</h1><p>{n} de {len(rows)} revistos · {len(pending)} pendentes</p><progress value='{n}' max='{max(1,len(rows))}'></progress><p><a href='/'>Próximo pendente</a></p>"
+            n=flagged_count-len(pending)
+            top=f"<h1>Revisão de ingredientes</h1><p>{n} de {flagged_count} revistos · {len(pending)} pendentes</p><progress value='{n}' max='{max(1,flagged_count)}'></progress><p><a href='/'>Próximo pendente</a></p>"
             if not 0<=i<len(rows):
                 self.page(top+"<section>Sem caso selecionado. <a href='/?i=0'>Rever desde o início</a></section>");return
             r=rows[i]; recipe=recipes[r["url"]]; old=done.get(key(r))
             idx=int(r["field"].split("[")[1].split("]")[0])
-            ingredients="".join("<li>"+("<mark>"+e(v)+"</mark>" if j==idx else e(v))+"</li>" for j,v in enumerate(recipe["ingredients"]))
+            def expand(text):
+                def spoon(m):
+                    number, unit = m.groups()
+                    plural = number.isdigit() and int(number)>1
+                    return number+" "+("colheres" if plural else "colher")+" de "+unit
+                text = re.sub(r"(\d+)\s+(?:c\. de|colher de)\s+(chá|sopa|café|sobremesa)", spoon, text)
+                text = re.sub(r"\bc\. de (chá|sopa|café|sobremesa)", r"colher de \1", text)
+                text = re.sub(r"\b(\d+)\s+unid\.", lambda m: m[1]+(" unidades" if int(m[1])>1 else " unidade"), text)
+                return text.replace("q.b.", "quanto baste")
+            parts=[]
+            for j,v in enumerate(recipe["ingredients"]):
+                field=f"ingredients[{j}]"
+                entry=entries[r["url"]][j] if j<len(entries[r["url"]]) else {}
+                saved=done.get((r["url"],field,v))
+                kind=entry.get("kind")
+                value=entry.get("text",v)
+                if saved:
+                    value=saved[0]
+                    if saved[1]=="section": kind="section"
+                    elif saved[1]=="equipment": kind="equipment"
+                    elif saved[1]=="exclude": kind="excluded"
+                    elif saved[1]=="corrected": kind="ingredient"
+                link=f" <a href='/?i={lookup[(r['url'],field)]}'>Editar</a>"
+                label=e(expand(value))
+                if j==idx: label="<mark>"+label+"</mark>"
+                if kind=="section": parts.append("<h3>"+label+link+"</h3>")
+                elif kind=="excluded": parts.append("<p><del>"+e(v)+"</del>"+link+"</p>")
+                else: parts.append("<p>• "+label+link+"</p>")
+            ingredients="".join(parts)
             steps="".join("<li>"+e(v)+"</li>" for v in recipe["steps"])
             options=[("corrected","Corrigir"),("unknown","Quantidade não indicada"),("valid","Já está correto"),("section","Título de secção"),("equipment","Utensílio"),("exclude","Excluir entrada")]
             opts="".join(f"<option value='{v}'"+(" selected" if old and old[1]==v else "")+f">{label}</option>" for v,label in options)
-            self.page(top+f"""<section><p>Caso {i+1} de {len(rows)} · <a href='/?i={max(0,i-1)}'>Anterior</a> · <a href='/?i={min(len(rows)-1,i+1)}'>Seguinte</a></p><h2>{e(recipe['title'])}</h2><p><a href='{e(r['url'])}' target='_blank' rel='noopener'>Consultar receita original</a></p><p>Problema: {e(r['issue'])}</p><p>Original: <mark>{e(r['original'])}</mark></p><form method='post'><input type='hidden' name='i' value='{i}'><label>Decisão</label><select name='decision'>{opts}</select><label>Texto corrigido (obrigatório para corrigir)</label><input name='corrected' value='{e(old[0] if old else r['original'])}'><label>Observações / fonte da correção</label><textarea name='note'>{e(old[2] if old else '')}</textarea><p><button>Guardar e avançar</button></p></form></section><section><h2>Ingredientes</h2><ul>{ingredients}</ul><h2>Preparação</h2><ol>{steps}</ol></section>""")
+            self.page(top+f"""<section><p>Caso {i+1} de {len(rows)} · <a href='/?i={max(0,i-1)}'>Anterior</a> · <a href='/?i={min(len(rows)-1,i+1)}'>Seguinte</a></p><h2>{e(recipe['title'])}</h2><p><a href='{e(r['url'])}' target='_blank' rel='noopener'>Consultar receita original</a></p><p>Problema: {e(r['issue'])}</p><p>Original: <mark>{e(r['original'])}</mark></p><form method='post'><input type='hidden' name='i' value='{i}'><label>Decisão</label><select name='decision'>{opts}</select><label>Texto corrigido (obrigatório para corrigir)</label><input name='corrected' value='{e(old[0] if old else r['original'])}'><label>Observações / fonte da correção</label><textarea name='note'>{e(old[2] if old else '')}</textarea><p><button>Guardar e avançar</button></p></form></section><section><h2>Ingredientes</h2>{ingredients}<h2>Preparação</h2><ol>{steps}</ol></section>""")
         def do_POST(self):
             try:
                 form=parse_qs(self.rfile.read(int(self.headers["Content-Length"])).decode(),keep_blank_values=True)
