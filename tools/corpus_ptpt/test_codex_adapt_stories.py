@@ -128,6 +128,26 @@ class TestCodexStories(unittest.TestCase):
         self.assertTrue((run/'batches/batch_000000.error.txt').exists())
         self.assertEqual(pipeline.recover_events(args,f,10,cfg),0)
 
+    def test_estado_ignora_erros_historicos_de_tentativas(self):
+        run = self.p/'estado_repeticao'
+        folder = run/'batches'
+        folder.mkdir(parents=True)
+        (folder/'batch_000083.attempt_001.error.txt').write_text(
+            'Quantidade de historias convertidas nao coincide com o lote.')
+        (folder/'batch_000083.error.txt').write_text('Erro original')
+        (folder/'batch_000083.json').write_text(json.dumps({
+            'responses': [{'id':'h:0','text_ptpt':PT}]}))
+        (folder/'batch_000084.error.txt').write_text('Erro ainda pendente')
+        report = pipeline.summarize(run)
+        self.assertEqual(report['lotes_validos'], 1)
+        self.assertEqual(report['erros_sinalizados'], 1)
+        (folder/'batch_000084.json').write_text(json.dumps({
+            'responses': [{'id':'h:1','text_ptpt':PT}]}))
+        report = pipeline.summarize(run)
+        self.assertEqual(report['lotes_validos'], 2)
+        self.assertEqual(report['erros_sinalizados'], 0)
+        self.assertTrue((folder/'batch_000083.attempt_001.error.txt').exists())
+
     def test_particoes_de_50_e_total_estavel(self):
         batch = [{'id':f'x:{i}','sha_original':str(i)} for i in range(120)]
         f = self.p/'queue.jsonl'

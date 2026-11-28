@@ -406,7 +406,8 @@ def summarize(out: Path, expected: int | None = None):
     # de diagnostico historico. Contar apenas falhas ainda sem resultado valido.
     vals['erros_sinalizados'] = sum(
         1 for err in path.glob('batch_*.error.txt')
-        if not err.with_name(err.name.removesuffix('.error.txt') + '.json').is_file()
+        if re.fullmatch(r'batch_\\d{6}\\.error\\.txt', err.name)
+        and not err.with_name(err.name.removesuffix('.error.txt') + '.json').is_file()
     )
     if expected is not None:
         vals['lotes_previstos'] = expected
