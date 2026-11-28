@@ -13,6 +13,7 @@ def audit(db, out):
     rows = conn.execute("SELECT url, normalized FROM pages WHERE kind='recipe' AND status='accepted' ORDER BY url").fetchall()
     conn.close()
     counts = Counter()
+    quantity_types = Counter()
     titles = Counter()
     recipes = []
     issues = []
@@ -27,13 +28,34 @@ def audit(db, out):
         for url, r in recipes:
             cleaned = dict(r)
             cleaned["ingredients"] = []
+            cleaned["ingredient_entries"] = []
+            section = None
             for i, original in enumerate(r["ingredients"]):
                 s = " ".join(original.split())
                 s = re.sub(r"^1\s+q\.b\.\s+(.+)$", r"\1 q.b.", s, flags=re.I)
                 s = re.sub(r"\bc\. de sopa\b", "colher de sopa", s)
                 s = re.sub(r"\bc\. de chá\b", "colher de chá", s)
-                if not re.match(r"^(?:\d|[¼½¾⅓⅔])", s) and not re.search(r"q\.b\.|a gosto", s, re.I):
+                heading = re.sub(r"^(?:emb\.|unid\.|g)\s+(?=Para\s)", "", s, flags=re.I)
+                if re.match(r"^Para\s+(?:o|a|os|as|decorar|acompanhar|servir|finalizar|untar)\b", heading, re.I) or heading.rstrip(":").casefold() == "recheio":
+                    section = heading.rstrip(":")
+                    kind = "section"
+                    s = section
+                elif re.search(r"\b(?:a gosto|quanto baste)\b|q\.b\.", s, re.I):
+                    kind = "flexible"
+                elif re.match(r"^(?:[±~≈]\s*\d|cerca de\s+\d|aproximadamente\s+\d|(?:uma|um|\d+)\s+(?:pitada|punhado|fio|gota)s?\b)", s, re.I):
+                    kind = "approximate"
+                elif re.match(r"^(?:\d|[¼½¾⅓⅔])", s):
+                    kind = "numeric"
+                elif re.match(r"^(?:g|kg|ml|cl|dl|l|unid\.|emb\.|dentes?|folhas?|c\.\s*de\s*(?:café|chá|sopa)|colher(?:es)?\s+de\s+(?:sopa|chá|café))\s+", s, re.I):
+                    kind = "missing_numeric"
                     flag(url, f"ingredients[{i}]", "quantity_uncertain", original)
+                elif re.fullmatch(r"(?:sal(?: fino| grosso)?|pimenta(?: preta| branca)?|azeite|óleo|açúcar|água)", s, re.I):
+                    kind = "unspecified"
+                else:
+                    kind = "uncertain"
+                    flag(url, f"ingredients[{i}]", "quantity_uncertain", original)
+                quantity_types[kind] += 1
+                cleaned["ingredient_entries"].append(dict(text=s, kind=kind, section=section, original=original))
                 cleaned["ingredients"].append(s)
             operations = []
             for i, step in enumerate(r["steps"]):
@@ -55,13 +77,13 @@ def audit(db, out):
         writer=csv.DictWriter(f, fieldnames=["url","field","issue","original","correction","decision"])
         writer.writeheader()
         writer.writerows(issues)
-    report=dict(recipes=len(rows), issues=dict(counts), recipes_with_issues=len({i["url"] for i in issues}))
+    report=dict(recipes=len(rows), quantity_types=dict(quantity_types), issues=dict(counts), recipes_with_issues=len({i["url"] for i in issues}))
     (out/"relatorio.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
     print(json.dumps(report,ensure_ascii=False,indent=2))
 
 if __name__ == "__main__":
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--db",default="dados/culinaria/pingodoce.sqlite")
-    p.add_argument("--out",default="dados/culinaria/auditoria")
+    p.add_argument("--out",default="dados/culinaria/auditoria_v2")
     a=p.parse_args()
     audit(a.db,Path(a.out))
