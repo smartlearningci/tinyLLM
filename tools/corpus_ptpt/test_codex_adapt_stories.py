@@ -148,6 +148,57 @@ class TestCodexStories(unittest.TestCase):
         self.assertEqual(report['erros_sinalizados'], 0)
         self.assertTrue((folder/'batch_000083.attempt_001.error.txt').exists())
 
+    def test_recupera_ultimo_caracter_omitido_no_id(self):
+        hashes = [pipeline.digest_text(f'truncado-{i}') for i in range(10)]
+        batch = [{'id':'tinystories:'+sha[:24], 'sha_original':sha,
+                  'text_original':BR} for sha in hashes]
+        responses = [{'id':row['id'], 'text_ptpt':PT+str(i)}
+                     for i,row in enumerate(batch)]
+        responses[0]['id'] = responses[0]['id'][:-1]
+        recovered = pipeline.validate_response({'responses':responses}, batch)
+        self.assertEqual(len(recovered), 10)
+        self.assertIn(batch[0]['id'], recovered)
+        self.assertEqual(recovered[batch[0]['id']], PT+'0')
+        # Apenas corte final de UM carácter; não corrigir cortes maiores.
+        responses[0]['id'] = responses[0]['id'][:-1]
+        with self.assertRaisesRegex(ValueError, 'ID incorreto'):
+            pipeline.validate_response({'responses':responses}, batch)
+
+    def test_omissao_id_rejeitada_quando_prefixo_23_ambiguo(self):
+        pre = 'a' * 23
+        batch = [{'id':'tinystories:'+pre+'1', 'sha_original':pre+'1'+'x'*40},
+                 {'id':'historinhas:'+pre+'2', 'sha_original':pre+'2'+'y'*40}]
+        responses = [{'id':'tinystories:'+pre, 'text_ptpt':PT},
+                     {'id':batch[1]['id'], 'text_ptpt':PT}]
+        with self.assertRaisesRegex(ValueError, 'ID incorreto'):
+            pipeline.validate_response({'responses':responses}, batch)
+
+    def test_recupera_evento_id_truncado_sem_chamadas(self):
+        hashes = [pipeline.digest_text(f'evento-truncado-{i}') for i in range(10)]
+        batch = [{'id':'tinystories:'+sha[:24], 'sha_original':sha,
+                  'text_original':BR} for sha in hashes]
+        f = self.p/'queue_truncated.jsonl'
+        f.write_text(chr(10).join(json.dumps(x) for x in batch)+chr(10),
+                     encoding='utf-8')
+        run = self.p/'recover_truncated'
+        (run/'batches').mkdir(parents=True)
+        replies = [{'id':x['id'],'text_ptpt':PT+str(i)}
+                   for i,x in enumerate(batch)]
+        replies[0]['id'] = replies[0]['id'][:-1]
+        event = {'type':'item.completed', 'item':{'type':'agent_message',
+                 'text':json.dumps({'responses':replies})}}
+        (run/'batches/batch_000000.events.jsonl').write_text(
+             json.dumps(event)+chr(10), encoding='utf-8')
+        (run/'batches/batch_000000.error.txt').write_text(
+            'ID incorreto ou repetido na resposta.', encoding='utf-8')
+        cfg={'model':'test','batch_size':10}
+        args=SimpleNamespace(out=run,batch_size=10,model='test')
+        self.assertEqual(pipeline.recover_events(args,f,10,cfg),1)
+        saved=json.loads((run/'batches/batch_000000.json').read_text())
+        self.assertEqual([x['id'] for x in saved['responses']],
+                         [x['id'] for x in batch])
+        self.assertEqual(pipeline.summarize(run)['erros_sinalizados'],0)
+
     def test_particoes_de_50_e_total_estavel(self):
         batch = [{'id':f'x:{i}','sha_original':str(i)} for i in range(120)]
         f = self.p/'queue.jsonl'

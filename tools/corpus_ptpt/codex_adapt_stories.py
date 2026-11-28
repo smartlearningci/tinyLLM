@@ -220,11 +220,12 @@ def prompt(batch):
 
 
 def validate_response(data, batch):
-    """Aceita só IDs exatos ou troca comprovada do prefixo da fonte.
+    """Associa apenas IDs exatos ou pequenos erros de ID inequívocos.
 
-    O Codex pode conservar os 24 caracteres do hash e trocar
-    'tinystories:' por 'historinhas:' (ou vice-versa). O hash identifica
-    o original. Nunca alinhar automaticamente apenas por posição.
+    Recupera troca do prefixo da fonte quando o hash de 24 caracteres
+    coincide com o SHA original, ou omissão APENAS do último carácter
+    desse hash (23 caracteres) quando é único no lote.
+    Nunca associa textos pela posição no JSON.
     """
     if not isinstance(data, dict) or set(data) != {'responses'}:
         raise ValueError('JSON de resposta precisa de uma unica chave responses.')
@@ -233,6 +234,7 @@ def validate_response(data, batch):
         raise ValueError('Quantidade de historias convertidas nao coincide com o lote.')
     expected = {x['id'] for x in batch}
     hashes = {}
+    short_hashes = {}
     for row in batch:
         original_id = row['id']
         source, sep, suffix = original_id.partition(':')
@@ -244,6 +246,11 @@ def validate_response(data, batch):
                 hashes[suffix] = None  # Colisão: nunca recuperar hash ambíguo.
             else:
                 hashes[suffix] = original_id
+            short = suffix[:-1]
+            if short in short_hashes:
+                short_hashes[short] = None
+            else:
+                short_hashes[short] = original_id
     received = set()
     out = {}
     for item in items:
@@ -255,11 +262,16 @@ def validate_response(data, batch):
         canonical_id = rid
         if canonical_id not in expected:
             source, sep, suffix = rid.partition(':')
-            if not (sep and source in ('tinystories', 'historinhas')
-                    and re.fullmatch(r'[0-9a-f]{24}', suffix)
-                    and hashes.get(suffix)):
+            if not (sep and source in ('tinystories', 'historinhas')):
                 raise ValueError('ID incorreto ou repetido na resposta.')
-            canonical_id = hashes[suffix]
+            if re.fullmatch(r'[0-9a-f]{24}', suffix):
+                canonical_id = hashes.get(suffix)
+            elif re.fullmatch(r'[0-9a-f]{23}', suffix):
+                canonical_id = short_hashes.get(suffix)
+            else:
+                canonical_id = None
+            if canonical_id is None:
+                raise ValueError('ID incorreto ou repetido na resposta.')
         if canonical_id in received:
             raise ValueError('ID incorreto ou repetido na resposta.')
         if not isinstance(txt, str) or not txt.strip():

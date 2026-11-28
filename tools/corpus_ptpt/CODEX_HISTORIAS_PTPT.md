@@ -68,6 +68,19 @@ python tools/corpus_ptpt/historias_ptpt.py amostrar \
 
 Abrir o CSV e verificar **as 50 histórias**: pronome, sintaxe, vocabulário, enredo e naturalidade PT-PT. Os filtros são heurísticos e não dispensam esta revisão. Não aprovar automaticamente a coluna `aprovada`. Se as saídas forem fracas, não escalar; melhorar modelo/prompt **numa execução nova**.
 
+### Recuperação de identificadores truncados
+
+O lote `batch_001819` evidenciou uma resposta completa de dez histórias,
+mas o Codex omitiu o **último carácter** do hash hexadecimal de 24 caracteres
+num dos IDs. O validador passou a reconhecer exclusivamente IDs com 23
+caracteres que correspondem a **um único hash completo no lote** e cujo
+`sha_original` confirma a origem. Não há associação por ordem, por
+similaridade de texto ou por hashes com mais caracteres ausentes.
+
+Depois de atualizar o repositório, executa `gerar --limit 110000
+--batch-size 10 --workers 8 --reasoning low --recover-events` para recuperar
+as respostas existentes **sem gastar plafond**.
+
 ### Recuperação de lotes com prefixo de ID errado
 
 Nos primeiros 105 lotes, 19 foram rejeitados porque o Codex por vezes manteve
