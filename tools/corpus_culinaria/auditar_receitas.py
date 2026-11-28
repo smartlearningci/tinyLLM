@@ -41,7 +41,7 @@ def audit(db, out):
                 elif s.casefold() == "for the dressing":
                     s = "Para o molho"
                 heading = re.sub(r"^(?:emb\.|unid\.|g|kg|ml|dl|folha|cálice|colher de (?:sopa|chá|café)|c\. de (?:sopa|chá|café|sobremesa))\s+(?=Para\s|CAMADA DE MORANGO$)", "", s, flags=re.I)
-                if re.match(r"^(?:Para\s+|Ingredientes para\s+|Sugestão de toppings\s+\d)", heading, re.I) or heading.rstrip(":").casefold() in {"recheio", "base", "massa", "molho", "merengue", "recheio e decoração", "carnes para o caldo", "batido verde", "batido rosa", "camada de morango", "creme de canela", "creme de queijo", "massa das bolachas", "recheio cinnamon roll", "glacê de amêndoa", "mousse de chocolate preto", "tiborna de atum", "tiborna de bacalhau"}:
+                if re.match(r"^(?:Para\s+|Ingredientes para\s+|Sugestão de toppings\s+\d)", heading, re.I) or heading.rstrip(":").casefold() in {"recheio", "base", "massa", "molho", "merengue", "recheio e decoração", "carnes para o caldo", "batido verde", "batido rosa", "camada de morango", "creme de canela", "creme de queijo", "massa das bolachas", "recheio cinnamon roll", "glacê de amêndoa", "mousse de chocolate preto", "tiborna de atum", "tiborna de bacalhau", "cobertura de chocolate", "glacé de açúcar", "massa de batata", "molho de caramelo", "vinagrete de lima com mostarda"}:
                     section = heading.rstrip(":")
                     kind = "section"
                     s = section
@@ -62,9 +62,18 @@ def audit(db, out):
                     flag(url, f"ingredients[{i}]", "quantity_uncertain", original)
                 elif re.fullmatch(r"(?:sal(?: fino| grosso)?|pimenta(?: preta| branca)?|azeite|óleo|açúcar|água)", s, re.I):
                     kind = "unspecified"
+                elif re.fullmatch(r"(?:cebola|cenoura|manteiga|fermento em pó|leite condensado|sumo e raspa de lima|natas|vinagre|óleo de coco|pimenta preta de moinho|pimenta rosa|hortelã|açúcar mascavado|vinho branco|sementes de sésamo|chocolate preto|aipo|morango|coco ralado Pingo Doce|castanhas congeladas|legumes salteados|fruta à escolha \(ex: uvas, maçã, romã\))", s, re.I):
+                    kind = "unspecified"
                 else:
                     kind = "uncertain"
                     flag(url, f"ingredients[{i}]", "quantity_uncertain", original)
+                def spoon(m):
+                    number, unit = m.groups()
+                    return number + (" colheres de " if int(number)>1 else " colher de ") + unit
+                s = re.sub(r"(?<![\d,./])(\d+)\s+(?:c\. de|colher de)\s+(chá|sopa|café|sobremesa)", spoon, s)
+                s = re.sub(r"\bc\. de (chá|sopa|café|sobremesa)\b", r"colher de \1", s)
+                s = re.sub(r"\b(\d+)\s+unid\.", lambda m: m[1]+(" unidades" if int(m[1])>1 else " unidade"), s)
+                s = s.replace("q.b.", "quanto baste")
                 quantity_types[kind] += 1
                 cleaned["ingredient_entries"].append(dict(text=s, kind=kind, section=section, original=original))
                 cleaned["ingredients"].append(s)
@@ -88,7 +97,14 @@ def audit(db, out):
         writer=csv.DictWriter(f, fieldnames=["url","field","issue","original","correction","decision"])
         writer.writeheader()
         writer.writerows(issues)
-    report=dict(recipes=len(rows), quantity_types=dict(quantity_types), issues=dict(counts), recipes_with_issues=len({i["url"] for i in issues}))
+    history = out / "correcoes.sqlite"
+    reviewed = set()
+    if history.exists():
+        with sqlite3.connect(history.resolve().as_uri()+"?mode=ro", uri=True) as h:
+            reviewed = set(h.execute("SELECT url,field,original FROM history"))
+    ingredient_issues = [i for i in issues if i["issue"] in {"quantity_uncertain","quantity_position_review"}]
+    pending = sum((i["url"],i["field"],i["original"]) not in reviewed for i in ingredient_issues)
+    report=dict(ingredient_review_total=len(ingredient_issues), ingredient_review_pending=pending, recipes=len(rows), quantity_types=dict(quantity_types), issues=dict(counts), recipes_with_issues=len({i["url"] for i in issues}))
     (out/"relatorio.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
     print(json.dumps(report,ensure_ascii=False,indent=2))
 
