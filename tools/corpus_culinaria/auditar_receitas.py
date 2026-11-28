@@ -35,17 +35,28 @@ def audit(db, out):
                 s = re.sub(r"^1\s+q\.b\.\s+(.+)$", r"\1 q.b.", s, flags=re.I)
                 s = re.sub(r"\bc\. de sopa\b", "colher de sopa", s)
                 s = re.sub(r"\bc\. de chá\b", "colher de chá", s)
-                heading = re.sub(r"^(?:emb\.|unid\.|g)\s+(?=Para\s)", "", s, flags=re.I)
-                if re.match(r"^Para\s+(?:o|a|os|as|decorar|acompanhar|servir|finalizar|untar)\b", heading, re.I) or heading.rstrip(":").casefold() == "recheio":
+                s = re.sub(r"^\(±\)\s*", "±", s)
+                if s.casefold() == "to taste black pepper":
+                    s = "Pimenta preta a gosto"
+                elif s.casefold() == "for the dressing":
+                    s = "Para o molho"
+                heading = re.sub(r"^(?:emb\.|unid\.|g|kg|ml|dl|folha|cálice|colher de (?:sopa|chá|café)|c\. de (?:sopa|chá|café|sobremesa))\s+(?=Para\s|CAMADA DE MORANGO$)", "", s, flags=re.I)
+                if re.match(r"^(?:Para\s+|Ingredientes para\s+|Sugestão de toppings\s+\d)", heading, re.I) or heading.rstrip(":").casefold() in {"recheio", "base", "massa", "molho", "merengue", "recheio e decoração", "carnes para o caldo", "batido verde", "batido rosa", "camada de morango", "creme de canela", "creme de queijo", "massa das bolachas", "recheio cinnamon roll", "glacê de amêndoa", "mousse de chocolate preto", "tiborna de atum", "tiborna de bacalhau"}:
                     section = heading.rstrip(":")
                     kind = "section"
                     s = section
+                elif re.fullmatch(r"(?:fio de cozinha|cordel para atar|formas de metal para cannoli|paus de madeira|utensílios de cozinha|pauzinho de espetada 8 unid\.)", s, re.I):
+                    kind = "equipment"
                 elif re.search(r"\b(?:a gosto|quanto baste)\b|q\.b\.", s, re.I):
                     kind = "flexible"
                 elif re.match(r"^(?:[±~≈]\s*\d|cerca de\s+\d|aproximadamente\s+\d|(?:uma|um|\d+)\s+(?:pitada|punhado|fio|gota)s?\b)", s, re.I):
                     kind = "approximate"
                 elif re.match(r"^(?:\d|[¼½¾⅓⅔])", s):
                     kind = "numeric"
+                elif re.search(r"\s(?:±\s*)?\d+(?:[,.]\d+)?\s*(?:kg|g|ml|dl|cl|L|fatias?|conchas?|c\.\s*(?:de\s*)?(?:sopa|chá|sobremesa)|colher(?:es)? de (?:sopa|chá|sobremesa))\.?$", s, re.I):
+                    kind = "quantity_at_end"
+                    # Preserve explicit evidence, including conflicting leading units.
+                    flag(url, f"ingredients[{i}]", "quantity_position_review", original)
                 elif re.match(r"^(?:g|kg|ml|cl|dl|l|unid\.|emb\.|dentes?|folhas?|c\.\s*de\s*(?:café|chá|sopa)|colher(?:es)?\s+de\s+(?:sopa|chá|café))\s+", s, re.I):
                     kind = "missing_numeric"
                     flag(url, f"ingredients[{i}]", "quantity_uncertain", original)
@@ -84,6 +95,6 @@ def audit(db, out):
 if __name__ == "__main__":
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--db",default="dados/culinaria/pingodoce.sqlite")
-    p.add_argument("--out",default="dados/culinaria/auditoria_v2")
+    p.add_argument("--out",default="dados/culinaria/auditoria_v3")
     a=p.parse_args()
     audit(a.db,Path(a.out))
