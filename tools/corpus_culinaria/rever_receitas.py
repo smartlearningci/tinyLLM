@@ -74,6 +74,7 @@ def main():
                 text = re.sub(r"(\d+)\s+(?:c\. de|colher de)\s+(chá|sopa|café|sobremesa)", spoon, text)
                 text = re.sub(r"\bc\. de (chá|sopa|café|sobremesa)", r"colher de \1", text)
                 text = re.sub(r"\b(\d+)\s+unid\.", lambda m: m[1]+(" unidades" if int(m[1])>1 else " unidade"), text)
+                text = re.sub(r"(\bcolher(?:es)? de (?:chá|sopa|café|sobremesa))\s+(?!de\b)(?=[a-záàâãéêíóôõúç])", r"\1 de ", text)
                 return text.replace("q.b.", "quanto baste")
             parts=[]
             for j,v in enumerate(recipe["ingredients"]):
@@ -98,7 +99,7 @@ def main():
             steps="".join("<li>"+e(v)+"</li>" for v in recipe["steps"])
             options=[("corrected","Corrigir"),("unknown","Quantidade não indicada"),("valid","Já está correto"),("section","Título de secção"),("equipment","Utensílio"),("exclude","Excluir entrada")]
             opts="".join(f"<option value='{v}'"+(" selected" if old and old[1]==v else "")+f">{label}</option>" for v,label in options)
-            self.page(top+f"""<section><p>Caso {i+1} de {len(rows)} · <a href='/?i={max(0,i-1)}'>Anterior</a> · <a href='/?i={min(len(rows)-1,i+1)}'>Seguinte</a></p><h2>{e(recipe['title'])}</h2><p><a href='{e(r['url'])}' target='_blank' rel='noopener'>Consultar receita original</a></p><p>Problema: {e(r['issue'])}</p><p>Original: <mark>{e(r['original'])}</mark></p><form method='post'><input type='hidden' name='i' value='{i}'><label>Decisão</label><select name='decision'>{opts}</select><label>Texto corrigido (obrigatório para corrigir)</label><input name='corrected' value='{e(old[0] if old else r['original'])}'><label>Observações / fonte da correção</label><textarea name='note'>{e(old[2] if old else '')}</textarea><p><button>Guardar e avançar</button></p></form></section><section><h2>Ingredientes</h2>{ingredients}<h2>Preparação</h2><ol>{steps}</ol></section>""")
+            self.page(top+f"""<section><p>{f"Caso {i+1} de {flagged_count}" if i<flagged_count else "Revisão adicional"} · <a href='/?i={max(0,i-1)}'>Anterior</a> · <a href='/?i={min(len(rows)-1,i+1)}'>Seguinte</a></p><h2>{e(recipe['title'])}</h2><p><a href='{e(r['url'])}' target='_blank' rel='noopener'>Consultar receita original</a></p><p>Problema: {e(r['issue'])}</p><p>Original: <mark>{e(r['original'])}</mark></p><form method='post'><input type='hidden' name='i' value='{i}'><label>Decisão</label><select name='decision'>{opts}</select><label>Texto corrigido (obrigatório para corrigir)</label><input name='corrected' value='{e(old[0] if old else expand(entries[r['url']][idx].get('text',r['original']) if idx<len(entries[r['url']]) else r['original']))}'><label>Observações / fonte da correção</label><textarea name='note'>{e(old[2] if old else '')}</textarea><p><button>Guardar e avançar</button></p></form></section><section><h2>Ingredientes</h2>{ingredients}<h2>Preparação</h2><ol>{steps}</ol></section>""")
         def do_POST(self):
             try:
                 form=parse_qs(self.rfile.read(int(self.headers["Content-Length"])).decode(),keep_blank_values=True)
