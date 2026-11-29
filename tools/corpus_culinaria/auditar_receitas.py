@@ -41,7 +41,12 @@ def audit(db, out):
                 elif s.casefold() == "for the dressing":
                     s = "Para o molho"
                 heading = re.sub(r"^(?:emb\.|unid\.|g|kg|ml|dl|folha|cálice|colher de (?:sopa|chá|café)|c\. de (?:sopa|chá|café|sobremesa))\s+(?=Para\s|CAMADA DE MORANGO$)", "", s, flags=re.I)
-                if re.match(r"^(?:Para\s+|Ingredientes para\s+|Sugestão de toppings\s+\d)", heading, re.I) or heading.rstrip(":").casefold() in {"recheio", "base", "massa", "molho", "merengue", "recheio e decoração", "carnes para o caldo", "batido verde", "batido rosa", "camada de morango", "creme de canela", "creme de queijo", "massa das bolachas", "recheio cinnamon roll", "glacê de amêndoa", "mousse de chocolate preto", "tiborna de atum", "tiborna de bacalhau", "cobertura de chocolate", "glacé de açúcar", "massa de batata", "molho de caramelo", "vinagrete de lima com mostarda"}:
+                previous = " ".join(r["ingredients"][i-1].split()) if i else ""
+                duplicate_heading = bool(re.fullmatch(r"(?:\d+(?:[,.]\d+)?|[¼½¾⅓⅔])\s+" + re.escape(" ".join(original.split())), previous, re.I)) and bool(re.match(r"^(?:g|kg|ml|dl|cl|l|unid\.|emb\.|c\. de (?:chá|sopa|café|sobremesa))\s+", original.strip(), re.I))
+                if duplicate_heading:
+                    kind = "duplicate_heading_candidate"
+                    flag(url, f"ingredients[{i}]", "duplicate_heading_candidate", original)
+                elif re.match(r"^(?:Para\s+|Ingredientes para\s+|Sugestão de toppings\s+\d)", heading, re.I) or heading.rstrip(":").casefold() in {"recheio", "base", "massa", "molho", "merengue", "recheio e decoração", "carnes para o caldo", "batido verde", "batido rosa", "camada de morango", "creme de canela", "creme de queijo", "massa das bolachas", "recheio cinnamon roll", "glacê de amêndoa", "mousse de chocolate preto", "tiborna de atum", "tiborna de bacalhau", "cobertura de chocolate", "glacé de açúcar", "massa de batata", "molho de caramelo", "vinagrete de lima com mostarda"}:
                     section = heading.rstrip(":")
                     kind = "section"
                     s = section
