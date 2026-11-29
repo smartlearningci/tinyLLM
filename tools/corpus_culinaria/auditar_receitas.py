@@ -24,6 +24,12 @@ def audit(db, out):
         r = json.loads(raw)
         titles[r["title"].strip().casefold()] += 1
         recipes.append((url, r))
+    def title_key(value):
+        return " ".join(re.findall(r"\w+", value.casefold()))
+    title_index = {}
+    for url, recipe in recipes:
+        title_index.setdefault(title_key(recipe["title"]), []).append(url)
+    references = []
     with (out / "receitas_normalizadas.jsonl").open("w", encoding="utf-8") as f:
         for url, r in recipes:
             cleaned = dict(r)
@@ -53,7 +59,13 @@ def audit(db, out):
                 if flexible_prefix:
                     ingredient = flexible_prefix[1]
                     duplicate_heading = duplicate_heading or any(neighbor in {"1 quanto baste "+ingredient, ingredient+" quanto baste"} for neighbor in neighbors)
-                if duplicate_heading:
+                reference = re.search(r"\breceita\s+(?:de\s+|do\s+|da\s+)?(.+?)(?:\s+(?:±\s*)?\d+(?:[,.]\d+)?\s*(?:c\. de (?:sopa|chá|café)|g|ml|dl))?$", original, re.I)
+                if reference:
+                    target = reference[1].strip()
+                    candidates = [u for u in title_index.get(title_key(target), []) if u != url]
+                    kind = "recipe_reference"
+                    references.append(dict(url=url, field=f"ingredients[{i}]", original=original, target=target, candidates=candidates, status="candidate" if len(candidates)==1 else "unresolved"))
+                elif duplicate_heading:
                     kind = "duplicate_heading_candidate"
                     flag(url, f"ingredients[{i}]", "duplicate_heading_candidate", original)
                 elif re.match(r"^(?:Para\s+|Ingredientes para\s+|Sugestão de toppings\s+\d)", heading, re.I) or heading.rstrip(":").casefold() in {"recheio", "base", "massa", "molho", "merengue", "recheio e decoração", "carnes para o caldo", "batido verde", "batido rosa", "camada de morango", "creme de canela", "creme de queijo", "massa das bolachas", "recheio cinnamon roll", "glacê de amêndoa", "mousse de chocolate preto", "tiborna de atum", "tiborna de bacalhau", "cobertura de chocolate", "glacé de açúcar", "massa de batata", "molho de caramelo", "vinagrete de lima com mostarda"}:
@@ -112,6 +124,7 @@ def audit(db, out):
         writer=csv.DictWriter(f, fieldnames=["url","field","issue","original","correction","decision"])
         writer.writeheader()
         writer.writerows(issues)
+    (out/"referencias_receitas.json").write_text(json.dumps(references,ensure_ascii=False,indent=2),encoding="utf-8")
     history = out / "correcoes.sqlite"
     reviewed = set()
     if history.exists():
@@ -119,7 +132,7 @@ def audit(db, out):
             reviewed = set(h.execute("SELECT url,field,original FROM history"))
     ingredient_issues = [i for i in issues if i["issue"] in {"quantity_uncertain","quantity_position_review","duplicate_heading_candidate"}]
     pending = sum((i["url"],i["field"],i["original"]) not in reviewed for i in ingredient_issues)
-    report=dict(ingredient_review_total=len(ingredient_issues), ingredient_review_pending=pending, recipes=len(rows), quantity_types=dict(quantity_types), issues=dict(counts), recipes_with_issues=len({i["url"] for i in issues}))
+    report=dict(recipe_references=len(references), reference_unique_candidates=sum(r["status"]=="candidate" for r in references), ingredient_review_total=len(ingredient_issues), ingredient_review_pending=pending, recipes=len(rows), quantity_types=dict(quantity_types), issues=dict(counts), recipes_with_issues=len({i["url"] for i in issues}))
     (out/"relatorio.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
     print(json.dumps(report,ensure_ascii=False,indent=2))
 
