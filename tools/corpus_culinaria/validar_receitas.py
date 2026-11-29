@@ -62,6 +62,10 @@ def build(folder):
                             raise ValueError(f"Unknown decision: {decision}")
                     e["text"] = unicodedata.normalize("NFC", e["text"])
                     e["text"] = re.sub(r"\b(dentes?) alho\b", r"\1 de alho", e["text"], flags=re.I)
+                    e["text"] = re.sub(r"\b([2-9]|[1-9]\d+)\s+dente de alho\b", r"\1 dentes de alho", e["text"], flags=re.I)
+                    if e["kind"] == "recipe_reference" and re.search(r"\breceita alentejana\b", e["text"], re.I) and re.search(r"\bempada\b", e["text"], re.I):
+                        e["kind"] = "numeric"
+                        counts["product_reference_fixed"] += 1
                     if e["kind"] == "section":
                         section = e["text"]
                     e["section"] = section
