@@ -41,8 +41,18 @@ def audit(db, out):
                 elif s.casefold() == "for the dressing":
                     s = "Para o molho"
                 heading = re.sub(r"^(?:emb\.|unid\.|g|kg|ml|dl|folha|cálice|colher de (?:sopa|chá|café)|c\. de (?:sopa|chá|café|sobremesa))\s+(?=Para\s|CAMADA DE MORANGO$)", "", s, flags=re.I)
-                previous = " ".join(r["ingredients"][i-1].split()) if i else ""
-                duplicate_heading = bool(re.fullmatch(r"(?:\d+(?:[,.]\d+)?|[¼½¾⅓⅔])\s+" + re.escape(" ".join(original.split())), previous, re.I)) and bool(re.match(r"^(?:g|kg|ml|dl|cl|l|unid\.|emb\.|c\. de (?:chá|sopa|café|sobremesa))\s+", original.strip(), re.I))
+                def signature(value):
+                    value = " ".join(value.casefold().split())
+                    value = re.sub(r"\bq\.b\.", "quanto baste", value)
+                    return value
+                current = signature(original)
+                neighbors = [signature(r["ingredients"][j]) for j in (i-1,i+1) if 0<=j<len(r["ingredients"])]
+                unit = r"(?:g|kg|ml|dl|cl|l|unid\.|emb\.|c\. de (?:chá|sopa|café|sobremesa))"
+                duplicate_heading = bool(re.match(unit+r"\s+", current)) and any(re.fullmatch(r"(?:\d+(?:[,.]\d+)?|[¼½¾⅓⅔])\s+"+re.escape(current), neighbor) for neighbor in neighbors)
+                flexible_prefix = re.fullmatch(r"quanto baste\s+(.+)", current)
+                if flexible_prefix:
+                    ingredient = flexible_prefix[1]
+                    duplicate_heading = duplicate_heading or any(neighbor in {"1 quanto baste "+ingredient, ingredient+" quanto baste"} for neighbor in neighbors)
                 if duplicate_heading:
                     kind = "duplicate_heading_candidate"
                     flag(url, f"ingredients[{i}]", "duplicate_heading_candidate", original)
@@ -107,7 +117,7 @@ def audit(db, out):
     if history.exists():
         with sqlite3.connect(history.resolve().as_uri()+"?mode=ro", uri=True) as h:
             reviewed = set(h.execute("SELECT url,field,original FROM history"))
-    ingredient_issues = [i for i in issues if i["issue"] in {"quantity_uncertain","quantity_position_review"}]
+    ingredient_issues = [i for i in issues if i["issue"] in {"quantity_uncertain","quantity_position_review","duplicate_heading_candidate"}]
     pending = sum((i["url"],i["field"],i["original"]) not in reviewed for i in ingredient_issues)
     report=dict(ingredient_review_total=len(ingredient_issues), ingredient_review_pending=pending, recipes=len(rows), quantity_types=dict(quantity_types), issues=dict(counts), recipes_with_issues=len({i["url"] for i in issues}))
     (out/"relatorio.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
