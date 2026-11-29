@@ -162,3 +162,41 @@ A etapa de publicação faz deduplicação exata e aproximada **entre as duas fo
 - **Modelo:** o `gpt-6-luna` reproduz o histórico do pipeline de perguntas; consultar os modelos disponíveis no Codex CLI antes da primeira execução real.
 - **Quotas:** não é possível inferir dos tokens a quota exata da conta ChatGPT; observar tempos, avisos e limites do serviço. As 50 histórias são indispensáveis para estimar a escala.
 - **Licenças:** confirmar os direitos de adaptação e uso dos dois datasets antes de qualquer redistribuição; dados brutos e outputs ficam ignorados pelo Git.
+## 6. Produção final contínua (meta 110.000) — execução automática e protegida
+
+Foi criado `tools/corpus_ptpt/producao_final_codex.py` para continuar a produção existente
+sem mudar a fila, a prompt, o tamanho de lote ou o modelo.
+
+A rotina reutiliza os lotes `.json` válidos, tenta recuperar eventos sem Codex,
+repete somente os lotes pendentes com até duas tentativas adicionais por lote
+(guardadas no ficheiro `producao_final_estado.json` entre execuções),
+deteta limites de quota, aguarda quando não há ligação, e trabalha em rondas
+de 250 chamadas com quatro trabalhadores por predefinição.
+Depois de alcançar 110.000 conversões, exporta o dataset, audita e gera
+um CSV para revisão humana. **Não aprova os textos automaticamente para treino.**
+
+Na raiz do `tinyLLM`:
+
+```bash
+git pull --ff-only
+python tools/corpus_ptpt/producao_final_codex.py --dry-run
+
+nohup python -u tools/corpus_ptpt/producao_final_codex.py \
+  --limit 110000 --workers 4 --por-ronda 250 \
+  > dados/corpus_ptpt/historias/codex/producao_v1/producao_final.log 2>&1 < /dev/null &
+echo "PID do processo: $!"
+```
+
+Acompanhar:
+
+```bash
+tail -f dados/corpus_ptpt/historias/codex/producao_v1/producao_final.log
+python tools/corpus_ptpt/codex_adapt_stories.py estado
+```
+
+Se surgir **PARAGEM SEGURA**, verificar o log; depois de corrigir a causa
+(quota reposta, ligação estável, etc.), lançar novamente o mesmo comando.
+Lotes guardados e contadores de repetição são preservados.
+
+Não executar outros comandos `gerar` em paralelo. Não alterar a pasta
+`producao_v1`. A publicação final de treino exige revisão humana e deduplicação.
