@@ -70,6 +70,22 @@ class TestProducaoFinal(unittest.TestCase):
         auto.esperar_rede(2, check=lambda:next(calls), sleep=sleeps.append)
         self.assertEqual(sleeps,[2,2])
 
+    def test_paragem_codex_cli_quando_rede_falha(self):
+        batch = [{'id':'tinystories:123456789012345678901234',
+                  'sha_original':'123456789012345678901234',
+                  'text_original':'Uma historia simples.'}]
+        args = SimpleNamespace(out=self.run, codex='codex', reasoning='low',
+                               model='teste', timeout=2, retry_errors=False,
+                               stop_on_cli_error=True)
+        import threading
+        stop = threading.Event()
+        failure = SimpleNamespace(returncode=1, stdout='', stderr='network unreachable')
+        with patch.object(auto.pipeline.subprocess,'run',return_value=failure):
+            status, name = auto.pipeline.codex_call(0,batch,args,{},stop)
+        self.assertEqual(status,'error')
+        self.assertTrue(stop.is_set())
+        self.assertTrue((self.batches/'batch_000000.error.txt').exists())
+
     def test_verificar_exportacao_gzip(self):
         path = self.root/'saida.gz'
         with gzip.open(path,'wt',encoding='utf-8') as f:

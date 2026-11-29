@@ -247,7 +247,8 @@ def main(argv=None):
             cmd = [sys.executable, str(Path(pipeline.__file__).resolve()), 'gerar',
                    '--limit', str(a.limit), '--batch-size', '10',
                    '--workers', str(a.workers), '--reasoning', cfg['reasoning'],
-                   '--model', cfg['model'], '--max-new-batches', str(a.por_ronda)]
+                   '--model', cfg['model'], '--max-new-batches', str(a.por_ronda),
+                   '--stop-on-cli-error']
             print('NOVA RONDA:', ' '.join(cmd), flush=True)
             result = subprocess.run(cmd, check=False)
             current = scan(run/'batches', target_batches)

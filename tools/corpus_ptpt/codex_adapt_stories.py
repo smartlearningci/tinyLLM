@@ -357,6 +357,11 @@ def codex_call(index: int, batch: list[dict], args, cfg: dict, stop: Event):
                 stop.set()
                 raise RuntimeError('Limite de utilizacao Codex: suspender novos lotes.')
             if result.returncode or not outfile.is_file():
+                # Na producao automatica, uma falha do processo Codex pode
+                # indicar quebra de ligacao: nao enviar centenas de novas
+                # chamadas enquanto a rede esta instavel.
+                if result.returncode and getattr(args, 'stop_on_cli_error', False):
+                    stop.set()
                 raise RuntimeError(f'Codex exit={result.returncode}: {result.stderr[-300:]}')
             output = json.loads(outfile.read_text(encoding='utf-8'))
             adapted = validate_response(output, batch)
@@ -574,6 +579,8 @@ def cli(argv=None):
     g.add_argument('--dry-run', action='store_true')
     g.add_argument('--recover-events', action='store_true')
     g.add_argument('--retry-errors', action='store_true')
+    g.add_argument('--stop-on-cli-error', action='store_true',
+                   help='Parar novos pedidos ao primeiro exit nao-zero do Codex CLI')
     e = sub.add_parser('exportar', help='Traduzidos para o formato de auditoria existente')
     e.add_argument('--queue', type=Path, default=DEFAULT_QUEUE)
     e.add_argument('--run', type=Path, default=DEFAULT_RUN)
