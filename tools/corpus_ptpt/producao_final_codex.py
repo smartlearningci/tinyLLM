@@ -12,6 +12,7 @@ from dataclasses import dataclass
 import fcntl
 import gzip
 import json
+import os
 from pathlib import Path
 import re
 import socket
@@ -70,6 +71,19 @@ def esperar_rede(intervalo: int, check=internet, sleep=time.sleep) -> None:
         print(f'REDE INDISPONIVEL; nova verificacao em {intervalo}s. Ctrl+C para parar.',
               flush=True)
         sleep(intervalo)
+
+
+def exigir_login_chatgpt() -> None:
+    """Nao permitir que a recuperacao direta use credenciais de API pagas."""
+    if os.getenv('OPENAI_API_KEY') or os.getenv('CODEX_API_KEY'):
+        raise RuntimeError('Remover OPENAI_API_KEY/CODEX_API_KEY: usar login ChatGPT Codex.')
+    try:
+        login = subprocess.run(['codex', 'login', 'status'], capture_output=True,
+                               text=True, timeout=30, check=False)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise RuntimeError('Nao foi possivel confirmar o login Codex ChatGPT.') from exc
+    if login.returncode or 'chatgpt' not in (login.stdout + login.stderr).casefold():
+        raise RuntimeError('Executa codex login com a tua conta ChatGPT e repete.')
 
 
 def guard_state(path: Path, state: dict) -> None:
@@ -240,6 +254,7 @@ def main(argv=None):
                 raise RuntimeError('Limite Codex detetado nos erros: parar e aguardar '
                                    'reposicao do plafond antes de retomar.')
             esperar_rede(a.espera_rede)
+            exigir_login_chatgpt()
             if status.pending:
                 repetir_pendentes(args, cfg, status, saved, state_path, a.repeticoes)
                 continue

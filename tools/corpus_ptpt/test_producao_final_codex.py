@@ -86,6 +86,21 @@ class TestProducaoFinal(unittest.TestCase):
         self.assertTrue(stop.is_set())
         self.assertTrue((self.batches/'batch_000000.error.txt').exists())
 
+    def test_login_exige_chatgpt_sem_chave_api(self):
+        login = SimpleNamespace(returncode=0, stdout='Logged in with ChatGPT',
+                                stderr='')
+        with patch.dict(auto.os.environ, {'OPENAI_API_KEY':'teste'}):
+            with self.assertRaisesRegex(RuntimeError,'Remover OPENAI_API_KEY'):
+                auto.exigir_login_chatgpt()
+        with patch.dict(auto.os.environ, {'OPENAI_API_KEY':'', 'CODEX_API_KEY':''}):
+            with patch.object(auto.subprocess,'run',return_value=login) as run:
+                auto.exigir_login_chatgpt()
+                self.assertEqual(run.call_args.args[0],['codex','login','status'])
+            with patch.object(auto.subprocess,'run',return_value=SimpleNamespace(
+                    returncode=0, stdout='API key authentication', stderr='')):
+                with self.assertRaisesRegex(RuntimeError,'codex login'):
+                    auto.exigir_login_chatgpt()
+
     def test_verificar_exportacao_gzip(self):
         path = self.root/'saida.gz'
         with gzip.open(path,'wt',encoding='utf-8') as f:
