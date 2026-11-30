@@ -5,6 +5,7 @@ Esta pasta contém o primeiro notebook de pré-treino **de raiz** em português 
 ## Ficheiros
 
 - [`00_pre_treino_base_kaggle_v01.ipynb`](00_pre_treino_base_kaggle_v01.ipynb) — notebook Kaggle com tokenizer BPE8K PT-PT, arquitetura Llama F (~51,3M parâmetros), contexto 512, treino por uma passagem, validação, checkpoints e retoma.
+- [`01_avaliacao_base_kaggle_v01.ipynb`](01_avaliacao_base_kaggle_v01.ipynb) — avaliação independente dos checkpoints (10M/20M/final, quando existirem), `validation_loss` e `perplexity` no mesmo conjunto de validação, prompts fixos PT-PT, alertas de repetição e CSV de revisão humana. **Não executa treino.**
 - [`INSTRUCOES_KAGGLE_v01.md`](INSTRUCOES_KAGGLE_v01.md) — preparação do dataset privado, configuração Kaggle, execução e conservação dos resultados.
 
 ## Dataset de entrada (fora do GitHub)
@@ -30,3 +31,7 @@ As 109.475 candidatas passaram na auditoria automática V3, mas **não estão ap
 5. Só depois continuar com corpus geral PT-PT, técnicas/receitas e finalmente SFT de perguntas e respostas.
 
 **Importante:** o treino inglês anterior não é usado como checkpoint inicial; apenas serviu de referência de arquitetura e metodologia. O tokenizer PT-PT é criado de novo. O corpus desta fase pode ter menos de 60M tokens e não deve ser repetido artificialmente para atingir esse número.
+
+## Avaliar os checkpoints
+
+Depois de guardar os checkpoints do pré-treino, importar `01_avaliacao_base_kaggle_v01.ipynb` num novo notebook Kaggle e adicionar como **Input** (i) o dataset privado de histórias V3 e (ii) os outputs/checkpoints do treino. Executar todas as células para gerar `metricas_checkpoint.csv`, `geracoes_ptpt.csv`, `revisao_humana.csv` e `tinyllm_ptpt_avaliacao_v01.zip`. Revisar os textos gerados manualmente; alertas automáticos não são um carimbo de aprovação. A avaliação pode ser repetida após cada treino para comparar progresso.
