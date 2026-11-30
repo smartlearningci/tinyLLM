@@ -60,8 +60,15 @@ class TestQuantidades(unittest.TestCase):
     def test_compound(self):
         self.assertEqual(ajustar_linha("1 + ½ colher de sopa azeite",2),"3 colher de sopa azeite")
         self.assertEqual(ajustar_linha("100 ml + 1 colher de sopa azeite",2),"200 ml + 2 colher de sopa azeite")
+    def test_extended_spoon_rules(self):
+        self.assertEqual(ajustar_linha("2 farinha",2),"4 colheres de sopa de farinha")
+        self.assertEqual(ajustar_linha("2 fermento em pó",2),"4 colheres de chá de fermento em pó")
+    def test_extended_formats(self):
+        self.assertEqual(ajustar_linha("3x170 g atum",2),"6 unidades (170 g cada) atum")
+        self.assertEqual(ajustar_linha("100 a 120 g manteiga",2),"200-240 g manteiga")
+        self.assertEqual(ajustar_linha("4 unidades (100 g cada) atum",2),"8 unidades (100 g cada) atum")
     def test_ambiguous(self):
-        for t in ("2 farinha","1 emb. (200 g cada) tomate","1 colher de chá + sal"):
+        for t in ("2 ingrediente desconhecido","1 emb. (200 g aproximadamente cada) tomate","1 colher de chá + sal"):
             self.assertIsNone(ajustar_linha(t,2))
 
 if __name__=="__main__":
