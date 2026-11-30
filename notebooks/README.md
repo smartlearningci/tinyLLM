@@ -16,3 +16,7 @@ Segue [NOVO_TREINO.md](NOVO_TREINO.md). Não é necessário voltar a executar o 
 
 Notebook histórico no Kaggle: procura `tinyslm-culinary-poc` na secção Code da tua conta.
 Dataset dos pesos: procura `tinyslm-chat-mvp-v01` na secção Datasets da tua conta.
+
+## Pré-treino novo PT-PT (Kaggle)
+
+O novo treino **do zero em português europeu** está em [ptpt/README.md](ptpt/README.md), com o [notebook Kaggle v01](ptpt/00_pre_treino_base_kaggle_v01.ipynb) e o [guia de execução](ptpt/INSTRUCOES_KAGGLE_v01.md). Mantém arquitetura F_h512_L12, mas cria tokenizer BPE PT-PT e pesos novos. As histórias V3 permanecem fora do GitHub, num dataset privado Kaggle; há verificações de qualidade e licenças pendentes antes de iniciar treino. As receitas e o SFT culinário entram nas fases seguintes.
