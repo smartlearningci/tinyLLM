@@ -81,7 +81,7 @@ def ajustar_linha(t,fator):
     if re.search(r"\(\s*\d",resto):
         return None
     # Require explicit units or a small set of unambiguous count nouns.
-    if not re.match(r"^(?:kg|mg|g|ml|dl|cl|l|unid\.|unidades?|colheres?|cháv\.|chávenas?|emb\.|embalagens?|dentes?|folhas?|ramos?|molhos?|latas?|frascos?|saquetas?|copos?|vagens?|fatias?|ovos?|cebolas?|limões?|limão)\b|^(?:unid\.|emb\.|cháv\.)\s",resto,re.I):
+    if not re.match(r"^(?:kg|mg|g|ml|dl|cl|l|unid\.|unidades?|colher(?:es)?|cháv\.|chávenas?|emb\.|embalage(?:m|ns)|dentes?|folhas?|ramos?|molhos?|latas?|frascos?|saquetas?|copos?|vagens?|fatias?|ovos?|cebolas?|limões|limão)\b|^(?:unid\.|emb\.|cháv\.)\s",resto,re.I):
         return None
     prefixo="aproximadamente " if m[1] else ""
     return prefixo+formatar(a*fator)+("-"+formatar(b*fator) if b is not None else "")+" "+resto
