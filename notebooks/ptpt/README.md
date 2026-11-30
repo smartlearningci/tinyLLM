@@ -8,7 +8,7 @@ Esta pasta contém o primeiro notebook de pré-treino **de raiz** em português 
 - [`01_avaliacao_base_kaggle_v01.ipynb`](01_avaliacao_base_kaggle_v01.ipynb) — avaliação independente dos checkpoints (10M/20M/final, quando existirem), `validation_loss` e `perplexity` no mesmo conjunto de validação, prompts fixos PT-PT, alertas de repetição e CSV de revisão humana. **Não executa treino.**
 - [`INSTRUCOES_KAGGLE_v01.md`](INSTRUCOES_KAGGLE_v01.md) — preparação do dataset privado, configuração Kaggle, execução e conservação dos resultados.
 
-## Dataset de entrada (fora do GitHub)
+- [`PLANO_CONTINUACAO_400M.md`](PLANO_CONTINUACAO_400M.md) — continuação do pré-treino até 300–400M tokens reais, sem mudar os ~51M de parâmetros nem o tokenizer BPE8K do checkpoint.\n\n## Dataset de entrada (fora do GitHub)
 
 O notebook espera um dataset **privado** no Kaggle com:
 
