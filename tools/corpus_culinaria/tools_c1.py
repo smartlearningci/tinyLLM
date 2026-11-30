@@ -1,0 +1,132 @@
+"""C1: tools de consulta e cálculo, sem dependências externas."""
+import json
+import sqlite3
+import re
+from fractions import Fraction
+from pathlib import Path
+from contextlib import closing
+
+def receita(url, db="dados/culinaria/culinaria.sqlite"):
+    with closing(sqlite3.connect(Path(db).resolve().as_uri()+"?mode=ro", uri=True)) as con:
+        row=con.execute("SELECT payload FROM recipes WHERE url=?", (url,)).fetchone()
+    return json.loads(row[0]) if row else None
+
+def ingredientes(r):
+    if not r or not r.get("ingredients"):
+        return "Não existe informação sobre os ingredientes."
+    entries=r.get("ingredient_entries", [])
+    if not entries:
+        return "\n".join(r["ingredients"])
+    return "\n".join(e["text"] for e in entries if e["kind"] not in
+                     {"equipment","extraction_artifact","duplicate_heading_candidate"})
+
+def fallback(intent):
+    return {"OUT_OF_DOMAIN":"A pergunta está fora do âmbito da preparação da receita.",
+            "UNSUPPORTED":"Esta funcionalidade ainda não está disponível.",
+            "UNCLEAR":"É necessário esclarecer a pergunta."}.get(intent,"É necessário esclarecer a pergunta.")
+
+def numero(s):
+    return Fraction(s.replace(",", "."))
+
+# Primeira versão: apenas quantidades iniciais inequívocas.
+NUM=r"(?:\d+/\d+|\d+(?:[.,]\d+)?)"
+def quantidade(text):
+    m=re.fullmatch(r"("+NUM+r")\s+(.+)",text.strip())
+    if not m:
+        return None
+    try:
+        n=numero(m[1])
+        return (n,m[2]) if n>0 else None
+    except (ValueError,ZeroDivisionError):
+        return None
+
+def formatar(n):
+    if n.denominator==1:
+        return str(n.numerator)
+    return str(n)
+
+def escala(r, extraido):
+    if not r:
+        return "Não existe informação sobre a receita."
+    try:
+        if extraido=="Dobro da receita":
+            fator=Fraction(2)
+        elif extraido=="Metade da receita":
+            fator=Fraction(1,2)
+        else:
+            m=re.fullmatch(r"(\d+) pessoas",extraido)
+            if not m or not re.fullmatch(r"[1-9]\d*",str(r.get("servings",""))):
+                return "Não foi possível confirmar o número de doses."
+            fator=Fraction(int(m[1]),int(r["servings"]))
+        if fator<=0:
+            return "O número de doses deve ser positivo."
+        linhas=[]
+        for e in r.get("ingredient_entries") or [{"text":x,"kind":"ingredient"} for x in r["ingredients"]]:
+            t=e["text"]
+            if e["kind"] in {"equipment","extraction_artifact"}:
+                continue
+            if e["kind"]=="section":
+                linhas.append(t)
+                continue
+            if e["kind"] in {"duplicate_heading_candidate","uncertain","missing_numeric","quantity_at_end","approximate","unspecified","recipe_reference"} or e.get("review_decision")=="unknown":
+                return "Existem quantidades que não podem ser ajustadas com segurança."
+            if re.search(r"quanto baste|a gosto",t,re.I):
+                linhas.append(t)
+                continue
+            q=quantidade(t)
+            if not q or re.search(r"^(?:a |[-–]|e meia|e meio)",q[1],re.I):
+                return "Existem quantidades que não podem ser ajustadas com segurança."
+            linhas.append(formatar(q[0]*fator)+" "+q[1])
+        return "\n".join(linhas) or "Não existem ingredientes disponíveis."
+    except (ValueError,ZeroDivisionError,KeyError):
+        return "Não foi possível ajustar as quantidades."
+
+def falta(r, extraido):
+    # Contrato controlado: Tenho 2 ovos. / Tenho 100 g de açúcar.
+    m=re.fullmatch(r"Tenho ("+NUM+r") (.+)\.",extraido)
+    if not r or not m:
+        return "É necessário confirmar o ingrediente e a quantidade disponível."
+    try:
+        disponivel=numero(m[1])
+    except (ValueError,ZeroDivisionError):
+        return "É necessário confirmar a quantidade disponível."
+    def separar(s):
+        m=re.fullmatch(r"(kg|g|mg|l|dl|cl|ml)\s+(?:de\s+)?(.+)",s.casefold())
+        if m:
+            u,n=m.groups()
+            f={"kg":1000,"g":1,"mg":Fraction(1,1000),"l":1000,"dl":100,"cl":10,"ml":1}[u]
+            return ("massa" if u in {"kg","g","mg"} else "volume",f,n)
+        return ("unidade",1,s.casefold())
+    tipo,f,nome=separar(m[2])
+    candidatos=[]
+    for t in r.get("ingredients",[]):
+        q=quantidade(t)
+        if q:
+            tp,fp,np=separar(q[1])
+            if np==nome:
+                candidatos.append((tp,q[0]*fp))
+    if len(candidatos)!=1 or candidatos[0][0]!=tipo:
+        return "Não foi possível confirmar uma quantidade comparável para esse ingrediente."
+    # Não somar ocorrências repetidas ou ignorar entradas sem quantidade.
+    if sum(nome in t.casefold() for t in r.get("ingredients",[]))!=1:
+        return "É necessário esclarecer a quantidade desse ingrediente."
+    delta=candidatos[0][1]-disponivel*f
+    if delta<=0:
+        return "A quantidade disponível é suficiente."
+    unidade={"massa":" g de ","volume":" ml de ","unidade":" "}[tipo]
+    return "Quantidade em falta: "+formatar(delta)+unidade+nome+"."
+
+def executar(intent,r=None,pergunta="",extrair=None):
+    if intent=="INGREDIENTS":
+        return ingredientes(r)
+    if intent in {"SCALE_QUANTITIES","MISSING_QUANTITY"}:
+        if extrair is None:
+            return "É necessário extrair os parâmetros da pergunta."
+        instrucao=("Extrai apenas o número pretendido de pessoas, ou Dobro da receita, ou Metade da receita. Usa algarismos."
+                   if intent=="SCALE_QUANTITIES" else
+                   "Extrai apenas a quantidade disponível e o ingrediente. Usa a frase Tenho 2 ovos. com algarismos e unidade quando aplicável. Se não souberes, diz Quantidade desconhecida.")
+        resultado=extrair(instrucao,pergunta)
+        if not isinstance(resultado,str):
+            return fallback("UNCLEAR")
+        return (escala if intent=="SCALE_QUANTITIES" else falta)(r,resultado.strip())
+    return fallback(intent)
