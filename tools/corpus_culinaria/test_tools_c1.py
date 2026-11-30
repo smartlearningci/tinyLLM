@@ -44,8 +44,14 @@ class TestQuantidades(unittest.TestCase):
         self.assertEqual(ajustar_linha("1-2 unidades cebola",2),"2-4 unidades cebola")
     def test_approx(self):
         self.assertEqual(ajustar_linha("± 700 ml caldo",2),"aproximadamente 1400 ml caldo")
+    def test_approved_spoon_units(self):
+        for nome,tipo in (("azeite","sopa"),("sal","chá"),("açúcar mascavado","chá"),("mostarda","chá"),("colorau","chá")):
+            for n in (1,2):
+                with self.subTest(nome=nome,n=n):
+                    self.assertEqual(ajustar_linha(f"{n} {nome}",2),f"{2*n} "+("colher" if n==1 else "colheres")+f" de {tipo} de {nome}")
+                    self.assertEqual(executar("INGREDIENTS",{"ingredients":[f"{n} {nome}"]}),f"{n} "+("colher" if n==1 else "colheres")+f" de {tipo} de {nome}")
     def test_ambiguous(self):
-        for t in ("2 azeite","1 emb. (200 g) tomate","1 colher de chá + 1 colher de sopa sal"):
+        for t in ("2 farinha","1 emb. (200 g) tomate","1 colher de chá + 1 colher de sopa sal"):
             self.assertIsNone(ajustar_linha(t,2))
 
 if __name__=="__main__":
