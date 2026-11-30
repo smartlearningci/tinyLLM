@@ -50,8 +50,18 @@ class TestQuantidades(unittest.TestCase):
                 with self.subTest(nome=nome,n=n):
                     self.assertEqual(ajustar_linha(f"{n} {nome}",2),f"{2*n} "+("colher" if n==1 else "colheres")+f" de {tipo} de {nome}")
                     self.assertEqual(executar("INGREDIENTS",{"ingredients":[f"{n} {nome}"]}),f"{n} "+("colher" if n==1 else "colheres")+f" de {tipo} de {nome}")
+    def test_new_units(self):
+        for unidade in ("hastes","rodelas","cubos","tiras","vagens","cápsulas"):
+            self.assertEqual(ajustar_linha("2 "+unidade+" ingrediente",2),"4 "+unidade+" ingrediente")
+    def test_parenthetical(self):
+        self.assertEqual(ajustar_linha("2 unidades (240 g) pepino",2),"4 unidades pepino")
+        self.assertEqual(ajustar_linha("250 g (2 unidades) cebola",2),"500 g cebola")
+        self.assertEqual(ajustar_linha("½ emb. (200 g) abóbora",2),"1 emb. abóbora")
+    def test_compound(self):
+        self.assertEqual(ajustar_linha("1 + ½ colher de sopa azeite",2),"3 colher de sopa azeite")
+        self.assertEqual(ajustar_linha("100 ml + 1 colher de sopa azeite",2),"200 ml + 2 colher de sopa azeite")
     def test_ambiguous(self):
-        for t in ("2 farinha","1 emb. (200 g) tomate","1 colher de chá + 1 colher de sopa sal"):
+        for t in ("2 farinha","1 emb. (200 g cada) tomate","1 colher de chá + sal"):
             self.assertIsNone(ajustar_linha(t,2))
 
 if __name__=="__main__":
