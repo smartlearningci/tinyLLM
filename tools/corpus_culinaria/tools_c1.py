@@ -79,6 +79,19 @@ def ajustar_linha(t,fator):
     t=normalizar(corrigir_unidade(t))
     if re.search(r"quanto baste|a gosto",t,re.I):
         return t
+    # Somar apenas parcelas numéricas que partilham a mesma unidade.
+    m_soma=re.fullmatch(r"("+NUM+r")\s*\+\s*("+NUM+r")\s+([^+]+)",t)
+    if m_soma:
+        return ajustar_linha(formatar(numero(m_soma[1])+numero(m_soma[2]))+" "+m_soma[3],fator)
+    # Preservar parcelas com unidades explícitas e distintas.
+    m_parcelas=re.fullmatch(r"("+NUM+r")\s+(colher(?:es)? de (?:sopa|chá|café|sobremesa)|kg|g|ml|dl|cl|l)\s*\+\s*(.+)",t,re.I)
+    if m_parcelas:
+        segunda=ajustar_linha(m_parcelas[3],fator)
+        if segunda is None:
+            return None
+        return formatar(numero(m_parcelas[1])*fator)+" "+m_parcelas[2]+" + "+segunda
+    # Usar a medida principal, sem interpretar a medida secundária.
+    t=re.sub(r"^("+NUM+r"\s+(?:unidades?|unid\.|emb\.|embalage(?:m|ns)|latas?|frascos?|molhos?|cabeças?|colher(?:es)? de (?:sopa|chá|café|sobremesa)|kg|g|ml|dl|cl|l))\s*\(\s*"+NUM+r"\s*(?:kg|g|ml|dl|cl|l|unidades?|unid\.|emb\.)\s*\)(?=\s+\S)",r"\1",t,flags=re.I)
     m=re.fullmatch(r"(±\s*|aproximadamente\s+)?("+NUM+r")(?:\s*[-–]\s*("+NUM+r"))?\s+(.+)",t,re.I)
     if not m:
         return None
@@ -91,7 +104,7 @@ def ajustar_linha(t,fator):
     if re.search(r"\(\s*\d",resto):
         return None
     # Require explicit units or a small set of unambiguous count nouns.
-    if not re.match(r"^(?:kg|mg|g|ml|dl|cl|l|unid\.|unidades?|colher(?:es)?|cháv\.|chávenas?|emb\.|embalage(?:m|ns)|dentes?|folhas?|ramos?|molhos?|latas?|frascos?|saquetas?|copos?|vagem|vagens|fatias?|ovos?|cebolas?|limões|limão)\b|^(?:unid\.|emb\.|cháv\.)\s",resto,re.I):
+    if not re.match(r"^(?:kg|mg|g|ml|dl|cl|l|unid\.|unidades?|colher(?:es)?|cháv\.|chávenas?|emb\.|embalage(?:m|ns)|dentes?|folhas?|ramos?|molhos?|latas?|frascos?|saquetas?|copos?|vagem|vagens|fatias?|hastes?|rodelas?|grãos|grão|cubos?|pétalas?|tiras?|talos?|cabeças?|flores|flor|bolas?|pés|pé|garrafas?|cápsulas?|porções|porção|ovos?|cebolas?|limões|limão)\b|^(?:unid\.|emb\.|cháv\.)\s",resto,re.I):
         return None
     prefixo="aproximadamente " if m[1] else ""
     return prefixo+formatar(a*fator)+("-"+formatar(b*fator) if b is not None else "")+" "+resto
@@ -152,7 +165,7 @@ def falta(r, extraido):
     candidatos=[]
     for t in r.get("ingredients",[]):
         q=quantidade(t)
-        if q and ajustar_linha(t,Fraction(1)) is not None:
+        if q and not re.search(r"\+|\(\s*\d",normalizar(t)) and ajustar_linha(t,Fraction(1)) is not None:
             tp,fp,np=separar(q[1])
             if np==nome:
                 candidatos.append((tp,q[0]*fp))
