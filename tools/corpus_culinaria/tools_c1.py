@@ -36,6 +36,8 @@ def embalagem_explicita(t):
 
 def corrigir_unidade(t):
     t=embalagem_explicita(t)
+    if re.match(r"^sobras de\s+",t.strip(),re.I) and not re.search(r"\d|quanto baste|a gosto",t,re.I):
+        return t.strip()+" quanto baste"
     m=re.fullmatch(r"([1-9]\d*)\s+(sal|azeite(?: virgem extra)?|açúcar mascavado|mostarda|colorau|mel|vinagre(?: balsâmico| de sidra| de framboesa)?|açúcar(?: em pó)?|manteiga(?: \(para untar\)| para untar)?|sementes(?: de [\wçãéêóú -]+)?|farinha|pimentão[- ]doce|caril(?: em pó)?|orégãos?(?: secos?)?|açafrão-da-índia|curcuma|cúrcuma|paprika|mostarda em grão|alho em pó|fermento em pó|canela em pó|tomilho(?: seco)?)(?:\s+Pingo Doce)?",t.strip(),re.I)
     if not m:
         return t
@@ -123,6 +125,9 @@ def ajustar_linha(t,fator):
         if segunda is None:
             return None
         return formatar(numero(m_parcelas[1])*fator)+" "+m_parcelas[2]+" + "+segunda
+    # Várias embalagens sem indicação de peso individual: preservar ambiguidade.
+    if re.match(r"^"+NUM+r"\s+(?:emb\.|embalage(?:m|ns))\s*\(\s*\d",t,re.I):
+        return None
     # Usar a medida principal, sem interpretar a medida secundária.
     t=re.sub(r"^("+NUM+r"\s+(?:unidades?|unid\.|emb\.|embalage(?:m|ns)|latas?|frascos?|molhos?|cabeças?|postas?|nacos?|lombos?|ramos?|fatias?|saquetas?|cháv\.|chávenas?|colher(?:es)? de (?:sopa|chá|café|sobremesa)|kg|g|ml|dl|cl|l))\s*\(\s*"+NUM+r"\s*(?:kg|g|ml|dl|cl|l|unidades?|unid\.|uni\.|emb\.|latas?|postas?|nacos?|lombos?|fatias?)\s*(?:escorrido)?\s*\)(?=\s+\S)",r"\1",t,flags=re.I)
     m=re.fullmatch(r"(±\s*|aproximadamente\s+)?("+NUM+r")(?:\s*[-–]\s*("+NUM+r"))?\s+(.+)",t,re.I)
@@ -159,7 +164,7 @@ def escala(r, extraido):
             return "O número de doses deve ser positivo."
         linhas=[]
         for e in r.get("ingredient_entries") or [{"text":x,"kind":"ingredient"} for x in r["ingredients"]]:
-            t=e["text"]
+            t=corrigir_unidade(e["text"])
             if e["kind"] in {"equipment","extraction_artifact"}:
                 continue
             if e["kind"]=="section":
