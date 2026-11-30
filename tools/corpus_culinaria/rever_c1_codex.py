@@ -58,7 +58,7 @@ Para unknown mantém o original; para exclude deixa corrected vazio.
                 for c in result["correcoes"]:
                     idx=c["source_index"]
                     if idx in seen or expected.get(idx)!=c["original"]:
-                        raise ValueError("Índice ou original inválido")
+                        raise ValueError(f"Índice ou original inválido: recebido {idx}: {c['original']!r}; esperado {expected.get(idx)!r}")
                     seen.add(idx)
                     if c["decision"]=="corrected" and not c["corrected"].strip():
                         raise ValueError("Correção vazia")
@@ -70,10 +70,14 @@ Para unknown mantém o original; para exclude deixa corrected vazio.
                 tmp.replace(dest)
             except Exception as e:
                 print("Paragem segura:",e,flush=True)
+                if isinstance(e, (ValueError, KeyError, TypeError)):
+                    print("Receita deixada pendente; continua na próxima.",flush=True)
+                    continue
                 return 1
         done+=1
         print(f"{i}/{len(rows)} {row['title']}",flush=True)
     print("Novas receitas revistas:",done,"; propostas guardadas em",out)
+    print("Volta a executar para repetir as receitas pendentes.")
     return 0
 
 if __name__=="__main__":
