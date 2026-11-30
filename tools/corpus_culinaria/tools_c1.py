@@ -27,7 +27,15 @@ def fallback(intent):
 
 FRACOES={"½":"1/2","¼":"1/4","¾":"3/4","⅓":"1/3","⅔":"2/3","⅛":"1/8","⅜":"3/8","⅝":"5/8","⅞":"7/8","⅕":"1/5","⅖":"2/5","⅗":"3/5","⅘":"4/5","⅙":"1/6","⅚":"5/6"}
 # Regras de correção aprovadas pelo utilizador; não alteram a fonte.
+def embalagem_explicita(t):
+    # Uma embalagem: peso total e peso por embalagem coincidem.
+    m=re.fullmatch(r"1\s+(?:emb\.|embalagem)\s*\(\s*(\d+(?:[.,]\d+)?)\s*(kg|g|ml|dl|cl|l)\s*\)\s+(.+)",t.strip(),re.I)
+    if m:
+        return "1 embalagem de "+m[1]+" "+m[2]+" de "+m[3]
+    return t
+
 def corrigir_unidade(t):
+    t=embalagem_explicita(t)
     m=re.fullmatch(r"([1-9]\d*)\s+(sal|azeite(?: virgem extra)?|açúcar mascavado|mostarda|colorau|mel|vinagre(?: balsâmico| de sidra| de framboesa)?|açúcar(?: em pó)?|manteiga(?: \(para untar\)| para untar)?|sementes(?: de [\wçãéêóú -]+)?|farinha|pimentão[- ]doce|caril(?: em pó)?|orégãos?(?: secos?)?|açafrão-da-índia|curcuma|cúrcuma|paprika|mostarda em grão|alho em pó|fermento em pó|canela em pó|tomilho(?: seco)?)(?:\s+Pingo Doce)?",t.strip(),re.I)
     if not m:
         return t
@@ -77,6 +85,11 @@ def formatar(n):
 
 def ajustar_linha(t,fator):
     t=normalizar(corrigir_unidade(t))
+    pacote=re.fullmatch(r"("+NUM+r")\s+embalage(?:m|ns) de ("+NUM+r")\s*(kg|g|ml|dl|cl|l) de (.+)",t,re.I)
+    if pacote:
+        n=numero(pacote[1])*fator
+        if n<=0 or numero(pacote[2])<=0: return None
+        return formatar(n)+" "+("embalagem" if n==1 else "embalagens")+" de "+pacote[2]+" "+pacote[3]+" de "+pacote[4]
     t=re.sub(r"^(\d+)\s+e\s+(\d+/\d+)\s+",r"\1 \2 ",t)
     t=re.sub(r"^("+NUM+r")\s+tsp\s+salt$",r"\1 colher de chá de sal",t,flags=re.I)
     t=re.sub(r"\s*\(\s*\+\s*("+NUM+r"\s+(?:kg|g|ml|dl|cl|l|colher(?:es)? de (?:sopa|chá|café|sobremesa)|cháv\.|chav\.))\s*\)",r" + \1",t,flags=re.I)
