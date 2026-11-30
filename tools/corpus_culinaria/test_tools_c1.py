@@ -56,7 +56,7 @@ class TestQuantidades(unittest.TestCase):
     def test_parenthetical(self):
         self.assertEqual(ajustar_linha("2 unidades (240 g) pepino",2),"4 unidades pepino")
         self.assertEqual(ajustar_linha("250 g (2 unidades) cebola",2),"500 g cebola")
-        self.assertEqual(ajustar_linha("½ emb. (200 g) abóbora",2),"1 emb. abóbora")
+        self.assertIsNone(ajustar_linha("½ emb. (200 g) abóbora",2))
     def test_compound(self):
         self.assertEqual(ajustar_linha("1 + ½ colher de sopa azeite",2),"3 colher de sopa azeite")
         self.assertEqual(ajustar_linha("100 ml + 1 colher de sopa azeite",2),"200 ml + 2 colher de sopa azeite")
@@ -67,6 +67,16 @@ class TestQuantidades(unittest.TestCase):
         self.assertEqual(ajustar_linha("3x170 g atum",2),"6 unidades (170 g cada) atum")
         self.assertEqual(ajustar_linha("100 a 120 g manteiga",2),"200-240 g manteiga")
         self.assertEqual(ajustar_linha("4 unidades (100 g cada) atum",2),"8 unidades (100 g cada) atum")
+    def test_leftovers(self):
+        t="sobras de arroz branco cozido"
+        self.assertEqual(ajustar_linha(t,2),t+" quanto baste")
+        self.assertEqual(executar("INGREDIENTS",{"ingredients":[t]}),t+" quanto baste")
+        self.assertEqual(ajustar_linha("250 g sobras de arroz",2),"500 g sobras de arroz")
+    def test_package_weight(self):
+        t="1 emb. (400 g) mistura chinesa"
+        self.assertEqual(executar("INGREDIENTS",{"ingredients":[t]}),"1 embalagem de 400 g de mistura chinesa")
+        self.assertEqual(ajustar_linha(t,2),"2 embalagens de 400 g de mistura chinesa")
+        self.assertIsNone(ajustar_linha("2 emb. (400 g) mistura chinesa",2))
     def test_ambiguous(self):
         for t in ("2 ingrediente desconhecido","1 emb. (200 g aproximadamente cada) tomate","1 colher de chá + sal"):
             self.assertIsNone(ajustar_linha(t,2))
