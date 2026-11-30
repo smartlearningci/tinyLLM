@@ -5,6 +5,7 @@ Esta pasta contém o primeiro notebook de pré-treino **de raiz** em português 
 ## Ficheiros
 
 - [`00_pre_treino_base_kaggle_v01.ipynb`](00_pre_treino_base_kaggle_v01.ipynb) — notebook Kaggle com tokenizer BPE8K PT-PT, arquitetura Llama F (~51,3M parâmetros), contexto 512, treino por uma passagem, validação, checkpoints e retoma.
+- [`02_continuacao_integral_400M_kaggle_v01.ipynb`](02_continuacao_integral_400M_kaggle_v01.ipynb) — treino integral do **mesmo modelo de ~51M parâmetros** até **400M tokens acumulados**, continuando pesos e tokenizer BPE8K das histórias; **sem testes intermédios**, apenas checkpoints de retoma e avaliação final.
 - [`01_avaliacao_base_kaggle_v01.ipynb`](01_avaliacao_base_kaggle_v01.ipynb) — avaliação independente dos checkpoints (10M/20M/final, quando existirem), `validation_loss` e `perplexity` no mesmo conjunto de validação, prompts fixos PT-PT, alertas de repetição e CSV de revisão humana. **Não executa treino.**
 - [`INSTRUCOES_KAGGLE_v01.md`](INSTRUCOES_KAGGLE_v01.md) — preparação do dataset privado, configuração Kaggle, execução e conservação dos resultados.
 
@@ -35,3 +36,9 @@ As 109.475 candidatas passaram na auditoria automática V3, mas **não estão ap
 ## Avaliar os checkpoints
 
 Depois de guardar os checkpoints do pré-treino, importar `01_avaliacao_base_kaggle_v01.ipynb` num novo notebook Kaggle e adicionar como **Input** (i) o dataset privado de histórias V3 e (ii) os outputs/checkpoints do treino. Executar todas as células para gerar `metricas_checkpoint.csv`, `geracoes_ptpt.csv`, `revisao_humana.csv` e `tinyllm_ptpt_avaliacao_v01.zip`. Revisar os textos gerados manualmente; alertas automáticos não são um carimbo de aprovação. A avaliação pode ser repetida após cada treino para comparar progresso.
+
+## Treino PT-PT completo sem ensaios intermédios
+
+**Execução principal pretendida:** `00_pre_treino_base_kaggle_v01.ipynb` (histórias já em curso) e, logo que o corpus geral real esteja preparado, `02_continuacao_integral_400M_kaggle_v01.ipynb`. O segundo notebook não treina modelos pequenos, não reinicia o modelo F, não troca tokenizer, não avalia aos 10M/20M; usa checkpoints periódicos apenas para retoma da GPU e avalia **uma vez no final**.
+
+O corpus geral tem de estar num dataset privado do Kaggle em `train.jsonl.gz` e `validation.jsonl.gz` (ou JSONL descomprimido) e conter **dados reais suficientes** para `400M - tokens_já_treinados`. A configuração `corpus_v1.json` contém metas, não prova que os dados foram descarregados. Antes de iniciar, confirmar `python tools/corpus_ptpt/pipeline_ptpt.py estado`, concluir limpeza e auditoria, verificar licenças e anexar output do treino das histórias. **Nunca utilizar o tokenizer 8192 gerado por defeito no pipeline geral para treinar este checkpoint de 8000 IDs.**
