@@ -28,12 +28,12 @@ def fallback(intent):
 FRACOES={"½":"1/2","¼":"1/4","¾":"3/4","⅓":"1/3","⅔":"2/3","⅛":"1/8","⅜":"3/8","⅝":"5/8","⅞":"7/8","⅕":"1/5","⅖":"2/5","⅗":"3/5","⅘":"4/5","⅙":"1/6","⅚":"5/6"}
 # Regras de correção aprovadas pelo utilizador; não alteram a fonte.
 def corrigir_unidade(t):
-    m=re.fullmatch(r"(1|2)\s+(sal|azeite|açúcar mascavado|mostarda|colorau)",t.strip(),re.I)
+    m=re.fullmatch(r"([1-9]\d*)\s+(sal|azeite|açúcar mascavado|mostarda|colorau|mel|vinagre|açúcar|manteiga|sementes(?: de [\wçãéêóú -]+)?|farinha|pimentão[- ]doce|caril|orégãos?|alho em pó|fermento em pó|canela em pó|tomilho seco)(?:\s+Pingo Doce)?",t.strip(),re.I)
     if not m:
         return t
     n,nome=m.groups()
     colher="colher" if n=="1" else "colheres"
-    tipo="sopa" if nome.casefold()=="azeite" else "chá"
+    tipo="sopa" if nome.casefold() in {"azeite","mel","vinagre","açúcar","manteiga","farinha"} or nome.casefold().startswith("sementes") else "chá"
     return f"{n} {colher} de {tipo} de {nome}"
 
 def normalizar(t):
@@ -77,6 +77,15 @@ def formatar(n):
 
 def ajustar_linha(t,fator):
     t=normalizar(corrigir_unidade(t))
+    t=re.sub(r"^(\d+)\s*[x×]\s*("+NUM+r")\s*(kg|g|ml|dl|cl|l)\s+(.+)$",r"\1 unidades (\2 \3 cada) \4",t,flags=re.I)
+    t=re.sub(r"^("+NUM+r")\s+a\s+("+NUM+r")\s+",r"\1-\2 ",t)
+    t=re.sub(r"^(\d+),\s+(?=g\s)",r"\1 ",t)
+    t=re.sub(r"(?<=\s)unid\s+", "unidade ",t,flags=re.I)
+    cada=re.fullmatch(r"("+NUM+r")\s+(unidades?|latas?|postas?|fatias?|emb\.)\s*\(("+NUM+r")\s*(kg|g|ml|dl|cl|l)\s+cada\)\s+(.+)",t,re.I)
+    if cada:
+        n=numero(cada[1])*fator
+        if n<=0: return None
+        return formatar(n)+" "+cada[2]+" ("+cada[3]+" "+cada[4]+" cada) "+cada[5]
     if re.search(r"quanto baste|a gosto",t,re.I):
         return t
     # Somar apenas parcelas numéricas que partilham a mesma unidade.
@@ -91,7 +100,7 @@ def ajustar_linha(t,fator):
             return None
         return formatar(numero(m_parcelas[1])*fator)+" "+m_parcelas[2]+" + "+segunda
     # Usar a medida principal, sem interpretar a medida secundária.
-    t=re.sub(r"^("+NUM+r"\s+(?:unidades?|unid\.|emb\.|embalage(?:m|ns)|latas?|frascos?|molhos?|cabeças?|colher(?:es)? de (?:sopa|chá|café|sobremesa)|kg|g|ml|dl|cl|l))\s*\(\s*"+NUM+r"\s*(?:kg|g|ml|dl|cl|l|unidades?|unid\.|emb\.)\s*\)(?=\s+\S)",r"\1",t,flags=re.I)
+    t=re.sub(r"^("+NUM+r"\s+(?:unidades?|unid\.|emb\.|embalage(?:m|ns)|latas?|frascos?|molhos?|cabeças?|postas?|nacos?|lombos?|ramos?|fatias?|cháv\.|chávenas?|colher(?:es)? de (?:sopa|chá|café|sobremesa)|kg|g|ml|dl|cl|l))\s*\(\s*"+NUM+r"\s*(?:kg|g|ml|dl|cl|l|unidades?|unid\.|uni\.|emb\.|latas?|postas?|nacos?|lombos?|fatias?)\s*(?:escorrido)?\s*\)(?=\s+\S)",r"\1",t,flags=re.I)
     m=re.fullmatch(r"(±\s*|aproximadamente\s+)?("+NUM+r")(?:\s*[-–]\s*("+NUM+r"))?\s+(.+)",t,re.I)
     if not m:
         return None
@@ -104,7 +113,7 @@ def ajustar_linha(t,fator):
     if re.search(r"\(\s*\d",resto):
         return None
     # Require explicit units or a small set of unambiguous count nouns.
-    if not re.match(r"^(?:kg|mg|g|ml|dl|cl|l|unid\.|unidades?|colher(?:es)?|cháv\.|chávenas?|emb\.|embalage(?:m|ns)|dentes?|folhas?|ramos?|molhos?|latas?|frascos?|saquetas?|copos?|vagem|vagens|fatias?|hastes?|rodelas?|grãos|grão|cubos?|pétalas?|tiras?|talos?|cabeças?|flores|flor|bolas?|pés|pé|garrafas?|cápsulas?|porções|porção|ovos?|cebolas?|limões|limão)\b|^(?:unid\.|emb\.|cháv\.)\s",resto,re.I):
+    if not re.match(r"^(?:kg|mg|g|ml|dl|cl|l|unid\.|unidades?|colher(?:es)?|cháv\.|chávenas?|emb\.|embalage(?:m|ns)|dentes?|folhas?|ramos?|molhos?|latas?|frascos?|saquetas?|copos?|vagem|vagens|fatias?|hastes?|rodelas?|grãos|grão|cubos?|pétalas?|tiras?|talos?|cabeças?|flores|flor|bolas?|pés|pé|garrafas?|cápsulas?|porções|porção|postas?|nacos?|cálices?|gotas?|bagos?|placas?|claras?|lombos?|ovos?|cebolas?|limões|limão)\b|^(?:unid\.|emb\.|cháv\.)\s",resto,re.I):
         return None
     prefixo="aproximadamente " if m[1] else ""
     return prefixo+formatar(a*fator)+("-"+formatar(b*fator) if b is not None else "")+" "+resto
