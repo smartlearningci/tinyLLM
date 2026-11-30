@@ -1,0 +1,32 @@
+# TinyLLM PT-PT — Pré-treino base no Kaggle
+
+Esta pasta contém o primeiro notebook de pré-treino **de raiz** em português europeu, organizado separadamente dos treinos históricos em inglês e do ajuste culinário.
+
+## Ficheiros
+
+- [`00_pre_treino_base_kaggle_v01.ipynb`](00_pre_treino_base_kaggle_v01.ipynb) — notebook Kaggle com tokenizer BPE8K PT-PT, arquitetura Llama F (~51,3M parâmetros), contexto 512, treino por uma passagem, validação, checkpoints e retoma.
+- [`INSTRUCOES_KAGGLE_v01.md`](INSTRUCOES_KAGGLE_v01.md) — preparação do dataset privado, configuração Kaggle, execução e conservação dos resultados.
+
+## Dataset de entrada (fora do GitHub)
+
+O notebook espera um dataset **privado** no Kaggle com:
+
+```text
+train.jsonl.gz
+validation.jsonl.gz
+dataset_report.json
+```
+
+Origem: exportação V3 das 110.000 histórias convertidas (107.222 candidatas de treino, 2.253 de validação, 525 casos pendentes de revisão). Os ficheiros reais das histórias, o ZIP de ~59 MB e os pesos **não devem ser publicados neste repositório**, pois ainda falta confirmar licenças de origem, qualidade e autorização do uso dos dados.
+
+As 109.475 candidatas passaram na auditoria automática V3, mas **não estão aprovadas por revisão humana**. O notebook bloqueia o treino por omissão: `RIGHTS_VERIFIED=False`, `QUALITY_REVIEW_APPROVED=False` e `RUN_TRAINING=False`. Não alterar esses valores sem concluir as verificações.
+
+## Ordem de trabalho
+
+1. Importar o notebook no Kaggle e adicionar o dataset privado.
+2. Executar a preparação para verificar o corpus, criar o tokenizer e contar tokens, com `RUN_TRAINING=False`.
+3. Concluir a revisão de qualidade e a verificação de licenças.
+4. Executar o pré-treino de raiz do modelo F em PT-PT, com checkpoints e avaliação.
+5. Só depois continuar com corpus geral PT-PT, técnicas/receitas e finalmente SFT de perguntas e respostas.
+
+**Importante:** o treino inglês anterior não é usado como checkpoint inicial; apenas serviu de referência de arquitetura e metodologia. O tokenizer PT-PT é criado de novo. O corpus desta fase pode ter menos de 60M tokens e não deve ser repetido artificialmente para atingir esse número.
