@@ -38,6 +38,7 @@ Abre http://127.0.0.1:8766. A migração copia a fila, receitas, logs e pastas d
 - [Gerar aqui no chat](dados/GERAR_CHAT.md)
 - [Gerar automaticamente por CLI](dados/GERAR_CLI.md)
 - [Notebooks](notebooks/README.md)
+- [Pré-treino de raiz PT-PT no Kaggle](notebooks/ptpt/README.md)
 - [Novo treino no Kaggle](notebooks/NOVO_TREINO.md)
 - [Pesos e resultados](modelos/README.md)
 
