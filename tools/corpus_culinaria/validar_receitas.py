@@ -73,16 +73,37 @@ def build(folder):
                         e["reference"] = refs.get((url,field))
                         if not e["reference"] or e["reference"]["status"] != "candidate":
                             flag(field,"unresolved_reference",e["text"])
-                    if e["kind"] in {"duplicate_heading_candidate","uncertain","missing_numeric","quantity_at_end","unspecified"} or e.get("review_decision") == "unknown":
+                    if e["kind"] == "duplicate_heading_candidate" and not c:
+                        # Keep provenance; do not infer a section from a repeated unit.
+                        raw = recipe["ingredient_entries"]
+                        original = key(e["original"])
+                        matches = []
+                        for j in (i-1, i+1):
+                            if 0 <= j < len(raw):
+                                neighbor = key(raw[j]["original"])
+                                if re.fullmatch(r"(?:\d+(?:[,.]\d+)?|[¼½¾⅓⅔])\s+" + re.escape(original), neighbor):
+                                    matches.append(j)
+                        if len(matches) == 1 and not (i > 0 and i+1 < len(raw) and key(raw[i-1]["original"]) == key(raw[i+1]["original"])):
+                            j = matches[0]
+                            other = raw[j]
+                            decision = corrections.get((url, f"ingredients[{j}]", key(other["original"])), {}).get("decision")
+                            if decision not in {"exclude","section","equipment","unknown","corrected"}:
+                                e["kind"] = "extraction_artifact"
+                                e["duplicate_of_source_index"] = j
+                                counts["confirmed_heading_artifacts"] += 1
+                    if e["kind"] == "unspecified":
+                        e["quantity_status"] = "unspecified"
+                        counts["unspecified_preserved"] += 1
+                    if e["kind"] in {"duplicate_heading_candidate","uncertain","missing_numeric","quantity_at_end"} or e.get("review_decision") == "unknown":
                         flag(field,"needs_review",e["text"])
-                    if e["kind"] not in {"section","equipment"}:
+                    if e["kind"] not in {"section","equipment","duplicate_heading_candidate","extraction_artifact"}:
                         signature = (section,key(e["text"]))
                         if signature in seen:
                             flag(field,"possible_duplicate",f'{seen[signature]} / {field}: {e["text"]}')
                         seen[signature] = field
                     entries.append(e)
                 recipe["ingredient_entries"] = entries
-                recipe["ingredients"] = [e["text"] for e in entries if e["kind"] not in {"section","equipment","duplicate_heading_candidate"}]
+                recipe["ingredients"] = [e["text"] for e in entries if e["kind"] not in {"section","equipment","duplicate_heading_candidate","extraction_artifact"}]
                 if not recipe["ingredients"] or not recipe["steps"]:
                     flag("recipe","missing_content","")
                 db.execute("INSERT INTO recipes VALUES (?,?,?)",(url,recipe["title"],json.dumps(recipe,ensure_ascii=False)))
