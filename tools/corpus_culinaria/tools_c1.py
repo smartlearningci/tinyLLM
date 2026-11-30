@@ -16,8 +16,8 @@ def ingredientes(r):
         return "Não existe informação sobre os ingredientes."
     entries=r.get("ingredient_entries", [])
     if not entries:
-        return "\n".join(r["ingredients"])
-    return "\n".join(e["text"] for e in entries if e["kind"] not in
+        return "\n".join(corrigir_unidade(t) for t in r["ingredients"])
+    return "\n".join(corrigir_unidade(e["text"]) for e in entries if e["kind"] not in
                      {"equipment","extraction_artifact","duplicate_heading_candidate"})
 
 def fallback(intent):
@@ -26,6 +26,16 @@ def fallback(intent):
             "UNCLEAR":"É necessário esclarecer a pergunta."}.get(intent,"É necessário esclarecer a pergunta.")
 
 FRACOES={"½":"1/2","¼":"1/4","¾":"3/4","⅓":"1/3","⅔":"2/3","⅛":"1/8","⅜":"3/8","⅝":"5/8","⅞":"7/8","⅕":"1/5","⅖":"2/5","⅗":"3/5","⅘":"4/5","⅙":"1/6","⅚":"5/6"}
+# Regras de correção aprovadas pelo utilizador; não alteram a fonte.
+def corrigir_unidade(t):
+    m=re.fullmatch(r"(1|2)\s+(sal|azeite|açúcar mascavado|mostarda|colorau)",t.strip(),re.I)
+    if not m:
+        return t
+    n,nome=m.groups()
+    colher="colher" if n=="1" else "colheres"
+    tipo="sopa" if nome.casefold()=="azeite" else "chá"
+    return f"{n} {colher} de {tipo} de {nome}"
+
 def normalizar(t):
     t=t.replace("⁄","/")
     for char,valor in FRACOES.items():
@@ -39,7 +49,7 @@ def numero(s):
     return sum((Fraction(p) for p in partes),Fraction(0))
 
 def quantidade(text):
-    m=re.fullmatch(r"("+NUM+r")\s+(.+)",normalizar(text.strip()))
+    m=re.fullmatch(r"("+NUM+r")\s+(.+)",normalizar(corrigir_unidade(text.strip())))
     if not m:
         return None
     try:
@@ -66,7 +76,7 @@ def formatar(n):
         return format(Decimal(n.numerator)/Decimal(n.denominator),"f").replace(".",",")
 
 def ajustar_linha(t,fator):
-    t=normalizar(t)
+    t=normalizar(corrigir_unidade(t))
     if re.search(r"quanto baste|a gosto",t,re.I):
         return t
     m=re.fullmatch(r"(±\s*|aproximadamente\s+)?("+NUM+r")(?:\s*[-–]\s*("+NUM+r"))?\s+(.+)",t,re.I)
@@ -81,7 +91,7 @@ def ajustar_linha(t,fator):
     if re.search(r"\(\s*\d",resto):
         return None
     # Require explicit units or a small set of unambiguous count nouns.
-    if not re.match(r"^(?:kg|mg|g|ml|dl|cl|l|unid\.|unidades?|colher(?:es)?|cháv\.|chávenas?|emb\.|embalage(?:m|ns)|dentes?|folhas?|ramos?|molhos?|latas?|frascos?|saquetas?|copos?|vagens?|fatias?|ovos?|cebolas?|limões|limão)\b|^(?:unid\.|emb\.|cháv\.)\s",resto,re.I):
+    if not re.match(r"^(?:kg|mg|g|ml|dl|cl|l|unid\.|unidades?|colher(?:es)?|cháv\.|chávenas?|emb\.|embalage(?:m|ns)|dentes?|folhas?|ramos?|molhos?|latas?|frascos?|saquetas?|copos?|vagem|vagens|fatias?|ovos?|cebolas?|limões|limão)\b|^(?:unid\.|emb\.|cháv\.)\s",resto,re.I):
         return None
     prefixo="aproximadamente " if m[1] else ""
     return prefixo+formatar(a*fator)+("-"+formatar(b*fator) if b is not None else "")+" "+resto
