@@ -25,25 +25,66 @@ def fallback(intent):
             "UNSUPPORTED":"Esta funcionalidade ainda não está disponível.",
             "UNCLEAR":"É necessário esclarecer a pergunta."}.get(intent,"É necessário esclarecer a pergunta.")
 
-def numero(s):
-    return Fraction(s.replace(",", "."))
+FRACOES={"½":"1/2","¼":"1/4","¾":"3/4","⅓":"1/3","⅔":"2/3","⅛":"1/8","⅜":"3/8","⅝":"5/8","⅞":"7/8","⅕":"1/5","⅖":"2/5","⅗":"3/5","⅘":"4/5","⅙":"1/6","⅚":"5/6"}
+def normalizar(t):
+    t=t.replace("⁄","/")
+    for char,valor in FRACOES.items():
+        t=re.sub(r"(?<=\d)"+char," "+valor,t)
+        t=t.replace(char,valor)
+    return re.sub(r"(?<=\d)(?=(?:kg|mg|g|ml|dl|cl|l)\b)"," ",t,flags=re.I)
 
-# Primeira versão: apenas quantidades iniciais inequívocas.
-NUM=r"(?:\d+/\d+|\d+(?:[.,]\d+)?)"
+NUM=r"(?:\d+\s+\d+/\d+|\d+/\d+|\d+(?:[.,]\d+)?)"
+def numero(s):
+    partes=s.replace(",",".").split()
+    return sum((Fraction(p) for p in partes),Fraction(0))
+
 def quantidade(text):
-    m=re.fullmatch(r"("+NUM+r")\s+(.+)",text.strip())
+    m=re.fullmatch(r"("+NUM+r")\s+(.+)",normalizar(text.strip()))
     if not m:
         return None
     try:
         n=numero(m[1])
-        return (n,m[2]) if n>0 else None
+        if n<=0 or re.match(r"^(?:\d|a\s+\d|[-–+]|e mei[oa])",m[2]):
+            return None
+        return n,m[2]
     except (ValueError,ZeroDivisionError):
         return None
 
 def formatar(n):
     if n.denominator==1:
         return str(n.numerator)
-    return str(n)
+    d=n.denominator
+    while d%2==0:
+        d//=2
+    while d%5==0:
+        d//=5
+    if d!=1:
+        return str(n)
+    from decimal import Decimal, localcontext
+    with localcontext() as ctx:
+        ctx.prec=len(str(abs(n.numerator)))+len(str(n.denominator))+10
+        return format(Decimal(n.numerator)/Decimal(n.denominator),"f").replace(".",",")
+
+def ajustar_linha(t,fator):
+    t=normalizar(t)
+    if re.search(r"quanto baste|a gosto",t,re.I):
+        return t
+    m=re.fullmatch(r"(±\s*|aproximadamente\s+)?("+NUM+r")(?:\s*[-–]\s*("+NUM+r"))?\s+(.+)",t,re.I)
+    if not m:
+        return None
+    a,b=numero(m[2]),numero(m[3]) if m[3] else None
+    resto=m[4]
+    if a<=0 or (b is not None and b<a) or re.match(r"^(?:\d|[-–+]|a\s+\d|e mei[oa])",resto) or re.search(r"\+\s*\d",resto):
+        return None
+    # Parenthetical quantities may describe package size or total weight.
+    # Do not infer which meaning is intended.
+    if re.search(r"\(\s*\d",resto):
+        return None
+    # Require explicit units or a small set of unambiguous count nouns.
+    if not re.match(r"^(?:kg|mg|g|ml|dl|cl|l|unid\.|unidades?|colheres?|cháv\.|chávenas?|emb\.|embalagens?|dentes?|folhas?|ramos?|molhos?|latas?|frascos?|saquetas?|copos?|vagens?|fatias?|ovos?|cebolas?|limões?|limão)\b|^(?:unid\.|emb\.|cháv\.)\s",resto,re.I):
+        return None
+    prefixo="aproximadamente " if m[1] else ""
+    return prefixo+formatar(a*fator)+("-"+formatar(b*fator) if b is not None else "")+" "+resto
 
 def escala(r, extraido):
     if not r:
@@ -68,22 +109,22 @@ def escala(r, extraido):
             if e["kind"]=="section":
                 linhas.append(t)
                 continue
-            if e["kind"] in {"duplicate_heading_candidate","uncertain","missing_numeric","quantity_at_end","approximate","unspecified","recipe_reference"} or e.get("review_decision")=="unknown":
+            if e["kind"] in {"duplicate_heading_candidate","uncertain","missing_numeric","quantity_at_end","unspecified","recipe_reference"} or e.get("review_decision")=="unknown":
                 return "Existem quantidades que não podem ser ajustadas com segurança."
             if re.search(r"quanto baste|a gosto",t,re.I):
                 linhas.append(t)
                 continue
-            q=quantidade(t)
-            if not q or re.search(r"^(?:a |[-–]|e meia|e meio)",q[1],re.I):
+            ajustada=ajustar_linha(t,fator)
+            if ajustada is None:
                 return "Existem quantidades que não podem ser ajustadas com segurança."
-            linhas.append(formatar(q[0]*fator)+" "+q[1])
+            linhas.append(ajustada)
         return "\n".join(linhas) or "Não existem ingredientes disponíveis."
     except (ValueError,ZeroDivisionError,KeyError):
         return "Não foi possível ajustar as quantidades."
 
 def falta(r, extraido):
     # Contrato controlado: Tenho 2 ovos. / Tenho 100 g de açúcar.
-    m=re.fullmatch(r"Tenho ("+NUM+r") (.+)\.",extraido)
+    m=re.fullmatch(r"Tenho ("+NUM+r") (.+)\.",normalizar(extraido))
     if not r or not m:
         return "É necessário confirmar o ingrediente e a quantidade disponível."
     try:
@@ -96,12 +137,12 @@ def falta(r, extraido):
             u,n=m.groups()
             f={"kg":1000,"g":1,"mg":Fraction(1,1000),"l":1000,"dl":100,"cl":10,"ml":1}[u]
             return ("massa" if u in {"kg","g","mg"} else "volume",f,n)
-        return ("unidade",1,s.casefold())
+        return ("unidade",1,re.sub(r"^(?:unidades?|unid\.)\s+(?:de\s+)?","",s.casefold()))
     tipo,f,nome=separar(m[2])
     candidatos=[]
     for t in r.get("ingredients",[]):
         q=quantidade(t)
-        if q:
+        if q and ajustar_linha(t,Fraction(1)) is not None:
             tp,fp,np=separar(q[1])
             if np==nome:
                 candidatos.append((tp,q[0]*fp))
