@@ -1,5 +1,6 @@
 import unittest
-from tools_c1 import executar
+from tools_c1 import executar, ajustar_linha, quantidade
+from fractions import Fraction
 
 class TestC1(unittest.TestCase):
     def setUp(self):
@@ -28,6 +29,24 @@ class TestC1(unittest.TestCase):
     def test_unknown_servings(self):
         self.r["servings"]=None
         self.assertIn("confirmar",self.run_tool("SCALE_QUANTITIES","8 pessoas"))
+
+class TestQuantidades(unittest.TestCase):
+    def test_fraction(self):
+        self.assertEqual(quantidade("½ colher de chá sal")[0],Fraction(1,2))
+        self.assertEqual(quantidade("1⁄3 kg farinha")[0],Fraction(1,3))
+    def test_mixed(self):
+        self.assertEqual(ajustar_linha("1 ½ colher de sopa azeite",2),"3 colher de sopa azeite")
+    def test_decimal(self):
+        self.assertEqual(ajustar_linha("1 g sal",Fraction(1,2)),"0,5 g sal")
+    def test_joined(self):
+        self.assertEqual(ajustar_linha("50g farinha",2),"100 g farinha")
+    def test_range(self):
+        self.assertEqual(ajustar_linha("1-2 unidades cebola",2),"2-4 unidades cebola")
+    def test_approx(self):
+        self.assertEqual(ajustar_linha("± 700 ml caldo",2),"aproximadamente 1400 ml caldo")
+    def test_ambiguous(self):
+        for t in ("2 azeite","1 emb. (200 g) tomate","1 colher de chá + 1 colher de sopa sal"):
+            self.assertIsNone(ajustar_linha(t,2))
 
 if __name__=="__main__":
     unittest.main()
