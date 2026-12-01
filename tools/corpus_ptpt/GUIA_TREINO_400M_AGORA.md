@@ -27,10 +27,10 @@ O estado mostra as fontes processadas presentes e valida o checkpoint e tokenize
 
 ```bash
 python tools/corpus_ptpt/preparar_continuacao_400m.py recolher \
-  --bagaco --eltec --fontes-locais --palavras-alvo 170000000
+  --bagaco --eltec --fontes-locais --palavras-alvo 280000000
 ```
 
-- **Bagaço2:** recolha por streaming do Hugging Face com `ptpt_score >= 0.90` e `educational_score >= 2`. Mostra a cada 100 mil documentos o número de vistos/guardados/palavras. 170M é uma **meta de palavras antes da tokenização**, não significa 170M BPE; não usar `sample` e não tratar ausência de output durante transferências iniciais como falha sem ver o processo.
+- **Bagaço2:** recolha por streaming do Hugging Face com `ptpt_score >= 0.90` e `educational_score >= 2`. Mostra a cada 100 mil documentos o número de vistos/guardados/palavras. 280M é uma **meta de palavras antes da tokenização**, não significa 280M BPE; não usar `sample` e não tratar ausência de output durante transferências iniciais como falha sem ver o processo.
 - **ELTeC-por:** o script descarrega apenas os XML do nível 1 e verifica os hashes dos blobs antes de extrair. A fonte utiliza romances em domínio público com marcação CC BY 4.0; conferir atribuição.
 - **CETEMPúblico 1.7:** download pela [Linguateca](https://www.linguateca.pt/cetempublico/index_info.html) após formulário. Guardar o ficheiro em `dados/corpus_ptpt/raw/CETEMPublico1.7.gz`. Não renomear o conteúdo SGML. **Antes de utilizar ou colocar no Kaggle, ler os termos de utilização, especialmente as cláusulas de investigação/desenvolvimento e comercialização.** Não presumir autorização para redistribuição só porque o dataset Kaggle é privado.
 - **ParlaMint-PT:** descarregar o corpus PT em XML TEI não anotado através da [CLARIN](https://www.clarin.eu/parlamint) e colocar `*.xml` em `dados/corpus_ptpt/raw/parlamint_xml/`, evitando `.ana.xml`. Verificar a licença CC BY e atribuição para a versão descarregada.
@@ -42,7 +42,7 @@ Depois de obter manualmente CETEM/ParlaMint/Adamastor, converter os ficheiros lo
 python tools/corpus_ptpt/preparar_continuacao_400m.py recolher --fontes-locais
 ```
 
-**Se não puderes usar CETEMPúblico** por incompatibilidade de licenciamento, deixa essa fonte de fora e aumenta a recolha de Bagaço2 desde o início com `--palavras-alvo 280000000` (não é garantia de 400M tokens; o relatório decide). O script **não sobrescreve** uma extração Bagaço2 já concluída: para mudar critérios usa uma versão/pasta nova e preserva o anterior. Para o primeiro arranque, escolhe a quota de palavras que se adapta às licenças disponíveis.
+**Por omissão, a recolha Bagaço2 é generosa (280M palavras)** para poder atingir o objetivo mesmo que CETEMPúblico não possa ser utilizado. Se já tiveres todas as outras fontes disponíveis e autorizadas, podes reduzir a recolha inicial com `--palavras-alvo 170000000`; no entanto, a contagem real só fica conhecida no fim. O script **não sobrescreve** uma extração Bagaço2 já concluída: para mudar critérios usa uma versão/pasta nova e preserva o anterior.
 
 ## 3. Construir a release completa — tokenizer original de 8K
 
