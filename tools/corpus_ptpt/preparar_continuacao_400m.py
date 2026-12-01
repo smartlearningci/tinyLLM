@@ -146,6 +146,7 @@ def preparar(args):
     from build_ptpt import merge
     from equilibrar_corpus import preparar as equilibrar
     from finalizar_dataset import auditar_pretrain
+    from misturar_geral import misturar
 
     tok = Tokenizer.from_file(str(args.base / "tokenizer.json"))
     if tok.get_vocab_size() != 8000 or tuple(tok.token_to_id(t)
@@ -160,8 +161,11 @@ def preparar(args):
     quota_info = equilibrar(merged / "train.jsonl.gz",
                             merged / "validation.jsonl.gz",
                             tok, balanced)
+    print("A misturar documentos das fontes de modo reprodutível...", flush=True)
+    shuffled = args.release / "misturado" / "train.jsonl.gz"
+    misturar(balanced / "train.jsonl.gz", shuffled, seed=42)
     audit = auditar_pretrain(
-        balanced / "train.jsonl.gz",
+        shuffled,
         balanced / "validation.jsonl.gz",
         args.release / "auditoria_report.json",
         meta_tokens=base["tokens_gerais_necessarios"]
@@ -226,11 +230,12 @@ def kaggle(args):
         raise FileExistsError("Diretório do dataset Kaggle já contém ficheiros: "+str(args.destino))
     args.destino.mkdir(parents=True, exist_ok=True)
     sources = {
-        "train.jsonl.gz": rel / "equilibrado/train.jsonl.gz",
+        "train.jsonl.gz": rel / "misturado/train.jsonl.gz",
         "validation.jsonl.gz": rel / "equilibrado/validation.jsonl.gz",
         "preparacao_400m.json": manifest,
         "auditoria_report.json": rel / "auditoria_report.json",
         "quota_report.json": rel / "equilibrado/quota_report.json",
+        "mistura_report.json": rel / "misturado/mistura_report.json",
     }
     for name,p in sources.items():
         if not p.is_file(): raise FileNotFoundError(p)
