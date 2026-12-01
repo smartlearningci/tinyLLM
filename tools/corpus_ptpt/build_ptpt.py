@@ -67,13 +67,17 @@ def stats():
 
 
 def ingere_documentos(docs: Iterable[dict], saida: Path, fonte: str, min_palavras: int = 35,
-                      limite_palavras: int = 0) -> dict:
+                      limite_palavras: int = 0, progresso_cada: int = 0) -> dict:
     """Processa documentos em streaming; elimina duplicados exatos por conteúdo."""
     r = stats()
     vistos: set[str] = set()
     with abrir_saida(saida) as out:
         for doc in docs:
             r['vistos'] += 1
+            if progresso_cada and r['vistos'] % progresso_cada == 0:
+                print(f"[{fonte}] vistos={r['vistos']:,} guardados={r['guardados']:,} "
+                      f"palavras={r['palavras']:,} descartados={r['descartados']:,}",
+                      flush=True)
             texto = normalizar(doc.get('text', ''))
             if not aceitavel(texto, min_palavras) or (sha := digest(texto)) in vistos:
                 r['descartados'] += 1
@@ -296,6 +300,8 @@ def main(argv=None):
     bag.add_argument('--ptpt-min', type=float, default=.90)
     bag.add_argument('--edu-min', type=int, default=2)
     bag.add_argument('--palavras-alvo', type=int, default=120_000_000)
+    bag.add_argument('--progresso-cada', type=int, default=100_000,
+                     help='Mostra progresso por número de documentos vistos.')
     fairy = sub.add_parser('fairytale', help='Transferir FairytaleQA ptPT, preservar splits')
     fairy.add_argument('--out-dir', type=Path, default=ROOT / 'processed')
     txt = sub.add_parser('textos', help='Converter documentos .txt adicionais para JSONL')
@@ -314,7 +320,8 @@ def main(argv=None):
     elif a.modo == 'bagaco':
         result = ingere_documentos(
             bagaco_documentos(iter_bagaco(a.config), a.ptpt_min, a.edu_min),
-            a.out, 'bagaco2', limite_palavras=a.palavras_alvo)
+            a.out, 'bagaco2', limite_palavras=a.palavras_alvo,
+            progresso_cada=a.progresso_cada)
     elif a.modo == 'fairytale':
         result = processar_fairytale(fairytale_dataset(), a.out_dir)
     elif a.modo == 'textos':
