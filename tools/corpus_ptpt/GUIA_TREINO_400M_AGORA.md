@@ -2,7 +2,7 @@
 
 **Atualizado em 1 de dezembro de 2026.**
 
-O modelo F_h512_L12 já treinou 28 454 603 tokens das histórias PT-PT. A fase seguinte visa processar **371 545 397 tokens novos** e terminar com **400 000 000 tokens acumulados** (não 400M adicionais). Utilizar **exatamente** o checkpoint final `tokens_028454603`, **51,295M parâmetros**, contexto 512 e **o mesmo BPE8K**. O notebook da fase geral **não faz testes intermédios**; apenas checkpoints de recuperação e uma avaliação final.
+O modelo F_h512_L12 já treinou 28 454 603 tokens das histórias PT-PT. A fase seguinte visa processar **371 545 397 tokens novos** e terminar com **400 000 000 tokens acumulados** (não 400M adicionais). Utilizar **exatamente** o checkpoint final `tokens_028454603`, **51,295M parâmetros**, contexto 512 e **o mesmo BPE8K**. O notebook da fase geral mostra **progresso a cada 200 passos** e executa **uma avaliação breve em cada checkpoint de 50M tokens adicionais**, incluindo loss/perplexidade sobre 12 batches fixos de validação e três histórias em PT-PT com os mesmos prompts. Mantém também a validação integral no final.
 
 ## 1. Preparar o ambiente local e verificar o estado
 
@@ -99,9 +99,9 @@ Importar no Kaggle, ativar GPU, adicionar **somente**:
 1. Output do treino anterior `notebook793e7e028b`, com `tokens_028454603` completo.
 2. Dataset privado `eduardocatarino/tinyllm-ptpt-geral-400m-v01` criado no passo 4.
 
-**Não adicionar novamente o dataset de histórias V3.** A fase atual já viu esses 28,45M tokens. O notebook descobre o checkpoint, preserva a arquitetura e o BPE8K, prepara blocos uint16 com as origens misturadas e recusa iniciar se não houver 371,545M tokens adicionais reais.
+**Não adicionar novamente o dataset de histórias V3.** A fase atual já viu esses 28,45M tokens. O notebook descobre o checkpoint, preserva a arquitetura e o BPE8K, prepara blocos uint16 com as origens misturadas e recusa iniciar se não houver 371,545M tokens adicionais reais. **Mostra progresso com velocidade/ETA a cada 200 passos; antes do treino testa o checkpoint original e, em cada checkpoint novo, faz avaliações PT-PT curtas e guarda os resultados em `testes_checkpoints.jsonl`.**
 
-Antes de executar, `RIGHTS_VERIFIED=True` e `QUALITY_REVIEW_APPROVED=True` apenas se efetivamente verificados. `RUN_FULL_TRAINING=True`. A execução escreve checkpoints **a cada 50M tokens adicionais**, respeitando melhor os limites de armazenamento do Kaggle; isso não corresponde a testes intermédios. Há uma **única avaliação no fim**. Fazer `Save Version → Save & Run All`, com GPU.
+Antes de executar, `RIGHTS_VERIFIED=True` e `QUALITY_REVIEW_APPROVED=True` apenas se efetivamente verificados. `RUN_FULL_TRAINING=True`. A execução escreve checkpoints **a cada 50M tokens adicionais**, respeitando melhor os limites de armazenamento do Kaggle; executa também **testes leves nos checkpoints** (loss/perplexidade num conjunto fixo e três histórias) e uma **avaliação integral da validação no fim**. Fazer `Save Version → Save & Run All`, com GPU.
 
 **Notas operacionais:** o Kaggle documenta um limite de 12 h por sessão GPU e cerca de 20 GB de outputs. Se o treino não couber numa sessão, retomar a partir de um checkpoint da fase geral guardado e adicionado como Input, indicando `RESUME_PHASE_CHECKPOINT_DIR`. O código verifica hashes, arquitetura, parâmetros de batch e RNG. Confirmar no Output que cada checkpoint foi realmente publicado antes de depender dele.
 
