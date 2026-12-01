@@ -265,7 +265,7 @@ def main():
     c.add_argument("--eltec",action="store_true")
     c.add_argument("--fontes-locais",action="store_true",
                    help="Processa CETEMPúblico, ParlaMint e Adamastor SE já estiverem no disco")
-    c.add_argument("--palavras-alvo",type=int,default=170_000_000,
+    c.add_argument("--palavras-alvo",type=int,default=280_000_000,
                    help="Meta de palavras do Bagaço2; não é contagem de tokens BPE.")
     c.add_argument("--ptpt-min",type=float,default=.90)
     c.add_argument("--edu-min",type=int,default=2)
