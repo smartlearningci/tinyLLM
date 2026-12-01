@@ -42,3 +42,9 @@ Depois de guardar os checkpoints do pré-treino, importar `01_avaliacao_base_kag
 **Execução principal pretendida:** `00_pre_treino_base_kaggle_v01.ipynb` (histórias já em curso) e, logo que o corpus geral real esteja preparado, `02_continuacao_integral_400M_kaggle_v01.ipynb`. O segundo notebook não treina modelos pequenos, não reinicia o modelo F, não troca tokenizer, não avalia aos 10M/20M; usa checkpoints periódicos apenas para retoma da GPU e avalia **uma vez no final**.
 
 O corpus geral tem de estar num dataset privado do Kaggle em `train.jsonl.gz` e `validation.jsonl.gz` (ou JSONL descomprimido) e conter **dados reais suficientes** para `400M - tokens_já_treinados`. A configuração `corpus_v1.json` contém metas, não prova que os dados foram descarregados. Antes de iniciar, confirmar `python tools/corpus_ptpt/pipeline_ptpt.py estado`, concluir limpeza e auditoria, verificar licenças e anexar output do treino das histórias. **Nunca utilizar o tokenizer 8192 gerado por defeito no pipeline geral para treinar este checkpoint de 8000 IDs.**
+
+## Preparação integral PT-PT: executar agora
+
+**Guia operacional atualizado:** [`GUIA_TREINO_400M_AGORA.md`](../../tools/corpus_ptpt/GUIA_TREINO_400M_AGORA.md).
+
+O script [`preparar_continuacao_400m.py`](../../tools/corpus_ptpt/preparar_continuacao_400m.py) permite consultar estado, recolher Bagaço2 + ELTeC, processar CETEMPúblico/ParlaMint/Adamastor já no disco, combinar e equilibrar fontes com o BPE8K original, misturar documentos sem os carregar todos na RAM, auditar e preparar o upload privado. **Não cria outro tokenizer nem inventa/reutiliza histórias.** O notebook de continuação usa os mesmos pesos F de 51,295M parâmetros, guarda checkpoints de segurança a cada 50M tokens adicionais e avalia apenas no final.
