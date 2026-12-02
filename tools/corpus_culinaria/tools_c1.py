@@ -11,13 +11,16 @@ def receita(url, db="dados/culinaria/culinaria.sqlite"):
         row=con.execute("SELECT payload FROM recipes WHERE url=?", (url,)).fetchone()
     return json.loads(row[0]) if row else None
 
+def pendente(e):
+    return e.get("c1_quantity_review")=="pending" or e.get("review_decision")=="unknown" or e.get("kind") in {"duplicate_heading_candidate","uncertain","missing_numeric","quantity_at_end","unspecified","recipe_reference"}
+
 def ingredientes(r):
     if not r or not r.get("ingredients"):
         return "Não existe informação sobre os ingredientes."
     entries=r.get("ingredient_entries", [])
     if not entries:
         return "\n".join(corrigir_unidade(t) for t in r["ingredients"])
-    return "\n".join(corrigir_unidade(e["text"]) for e in entries if e["kind"] not in
+    return "\n".join((e["text"]+" (quantidade por confirmar)" if pendente(e) else corrigir_unidade(e["text"])) for e in entries if e["kind"] not in
                      {"equipment","extraction_artifact","duplicate_heading_candidate"})
 
 def fallback(intent):
@@ -163,6 +166,8 @@ def escala(r, extraido):
         if fator<=0:
             return "O número de doses deve ser positivo."
         linhas=[]
+        pendentes=[]
+        ajustadas=0
         for e in r.get("ingredient_entries") or [{"text":x,"kind":"ingredient"} for x in r["ingredients"]]:
             t=corrigir_unidade(e["text"])
             if e["kind"] in {"equipment","extraction_artifact"}:
@@ -170,15 +175,26 @@ def escala(r, extraido):
             if e["kind"]=="section":
                 linhas.append(t)
                 continue
-            if e["kind"] in {"duplicate_heading_candidate","uncertain","missing_numeric","quantity_at_end","unspecified","recipe_reference"} or e.get("review_decision")=="unknown":
-                return "Existem quantidades que não podem ser ajustadas com segurança."
+            if pendente(e):
+                pendentes.append(e["text"])
+                linhas.append(e["text"]+" (quantidade original; por confirmar, não ajustada)")
+                continue
             if re.search(r"quanto baste|a gosto",t,re.I):
                 linhas.append(t)
                 continue
-            ajustada=ajustar_linha(t,fator)
+            try:
+                ajustada=ajustar_linha(t,fator)
+            except (ValueError,ZeroDivisionError):
+                ajustada=None
             if ajustada is None:
-                return "Existem quantidades que não podem ser ajustadas com segurança."
+                pendentes.append(e["text"])
+                linhas.append(e["text"]+" (quantidade original; por confirmar, não ajustada)")
+                continue
             linhas.append(ajustada)
+            ajustadas+=1
+        if pendentes:
+            aviso="Ajuste parcial: confirma as quantidades assinaladas antes de preparar a receita." if ajustadas else "Não foi possível ajustar as quantidades numéricas; confirma os valores assinalados."
+            return aviso+"\n"+"\n".join(linhas)
         return "\n".join(linhas) or "Não existem ingredientes disponíveis."
     except (ValueError,ZeroDivisionError,KeyError):
         return "Não foi possível ajustar as quantidades."
@@ -201,7 +217,10 @@ def falta(r, extraido):
         return ("unidade",1,re.sub(r"^(?:unidades?|unid\.)\s+(?:de\s+)?","",s.casefold()))
     tipo,f,nome=separar(m[2])
     candidatos=[]
-    for t in r.get("ingredients",[]):
+    for e in r.get("ingredient_entries") or [{"text":t,"kind":"ingredient"} for t in r.get("ingredients",[])]:
+        if pendente(e) or e.get("kind") in {"section","equipment","extraction_artifact"}:
+            continue
+        t=e["text"]
         q=quantidade(t)
         if q and not re.search(r"\+|\(\s*\d",normalizar(t)) and ajustar_linha(t,Fraction(1)) is not None:
             tp,fp,np=separar(q[1])
@@ -210,7 +229,7 @@ def falta(r, extraido):
     if len(candidatos)!=1 or candidatos[0][0]!=tipo:
         return "Não foi possível confirmar uma quantidade comparável para esse ingrediente."
     # Não somar ocorrências repetidas ou ignorar entradas sem quantidade.
-    if sum(nome in t.casefold() for t in r.get("ingredients",[]))!=1:
+    if any(pendente(e) and nome in e["text"].casefold() for e in r.get("ingredient_entries",[])) or sum(nome in t.casefold() for t in r.get("ingredients",[]))!=1:
         return "É necessário esclarecer a quantidade desse ingrediente."
     delta=candidatos[0][1]-disponivel*f
     if delta<=0:
