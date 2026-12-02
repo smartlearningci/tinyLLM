@@ -104,7 +104,7 @@ def ajustar_linha(t,fator):
         if min(a,b,c)<=0 or max(b,c)>a: return None
         return formatar(a*fator)+" "+ovos[2]+" ("+formatar(b*fator)+" "+ovos[4]+" "+ovos[5]+" "+formatar(c*fator)+" "+ovos[7]+")"
     t=re.sub(r"^(\d+)\s*[x×]\s*("+NUM+r")\s*(kg|g|ml|dl|cl|l)\s+(.+)$",r"\1 unidades (\2 \3 cada) \4",t,flags=re.I)
-    t=re.sub(r"^("+NUM+r")\s+a\s+("+NUM+r")\s+",r"\1-\2 ",t)
+    t=re.sub(r"^("+NUM+r")\s+(?:a|ou)\s+("+NUM+r")\s+",r"\1-\2 ",t)
     t=re.sub(r"^(\d+),\s+(?=g\s)",r"\1 ",t)
     t=re.sub(r"(?<=\s)unid\s+", "unidade ",t,flags=re.I)
     cada=re.fullmatch(r"("+NUM+r")\s+(unidades?|latas?|postas?|fatias?|emb\.)\s*\(("+NUM+r")\s*(kg|g|ml|dl|cl|l)\s+cada\)\s+(.+)",t,re.I)
@@ -139,10 +139,10 @@ def ajustar_linha(t,fator):
         return None
     # Parenthetical quantities may describe package size or total weight.
     # Do not infer which meaning is intended.
-    if re.search(r"\(\s*\d",resto):
+    if re.search(r"\(\s*\d",resto) and not re.fullmatch(r"[^()]+\(\s*"+NUM+r"\s*(?:cm\s+de\s+altura|(?:kg|g|ml|dl|cl|l)\s+cada\s+um[a]?)\s*\)",resto,re.I):
         return None
     # Require explicit units or a small set of unambiguous count nouns.
-    if not re.match(r"^(?:kg|mg|g|ml|dl|cl|l|unid\.|unidades?|colher(?:es)?|cháv\.|chávenas?|emb\.|embalage(?:m|ns)|dentes?|folhas?|ramos?|molhos?|latas?|frascos?|saquetas?|copos?|vagem|vagens|fatias?|hastes?|rodelas?|grãos|grão|cubos?|pétalas?|tiras?|talos?|cabeças?|flores|flor|bolas?|pés|pé|garrafas?|cápsulas?|porções|porção|postas?|nacos?|cálices?|gotas?|bagos?|placas?|claras?|lombos?|quadrados?|litros?|cm|ovos?|cebolas?|limões|limão)\b|^(?:unid\.|emb\.|cháv\.)\s",resto,re.I):
+    if not re.match(r"^(?:kg|mg|g|ml|dl|cl|l|unid\.|unidades?|colher(?:es)?|cháv\.|chávenas?|emb\.|embalage(?:m|ns)|dentes?|folhas?|ramos?|molhos?|latas?|frascos?|saquetas?|copos?|vagem|vagens|fatias?|hastes?|rodelas?|grãos|grão|cubos?|pétalas?|tiras?|talos?|cabeças?|flores|flor|bolas?|pés|pé|garrafas?|cápsulas?|porções|porção|postas?|nacos?|cálices?|gotas?|bagos?|bagas?|conchas?|gemas?|tabletes?|pedaços?|filetes?|bifes?|bananas?|kiwis?|placas?|claras?|lombos?|quadrados?|litros?|cm|ovos?|cebolas?|limões|limão)\b|^(?:unid\.|emb\.|cháv\.)\s",resto,re.I):
         return None
     prefixo="aproximadamente " if m[1] else ""
     return prefixo+formatar(a*fator)+("-"+formatar(b*fator) if b is not None else "")+" "+resto
