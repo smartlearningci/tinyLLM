@@ -81,5 +81,19 @@ class TestQuantidades(unittest.TestCase):
         for t in ("2 ingrediente desconhecido","1 emb. (200 g aproximadamente cada) tomate","1 colher de chá + sal"):
             self.assertIsNone(ajustar_linha(t,2))
 
+class TestRevisaoFinal(unittest.TestCase):
+    def setUp(self):
+        self.r={"servings":4,"ingredients":["150 g de açúcar","2 ovos"],"ingredient_entries":[{"text":"150 g de açúcar","kind":"numeric"},{"text":"2 ovos","kind":"numeric","c1_quantity_review":"pending"}]}
+    def test_partial(self):
+        out=executar("SCALE_QUANTITIES",self.r,"",lambda a,b:"Dobro da receita")
+        self.assertTrue(out.startswith("Ajuste parcial:"))
+        self.assertIn("300 g de açúcar",out)
+        self.assertIn("2 ovos (quantidade original; por confirmar, não ajustada)",out)
+        self.assertNotIn("4 ovos",out)
+    def test_pending_missing(self):
+        self.assertIn("Não foi possível",executar("MISSING_QUANTITY",self.r,"",lambda a,b:"Tenho 1 ovos."))
+    def test_pending_ingredients(self):
+        self.assertIn("2 ovos (quantidade por confirmar)",executar("INGREDIENTS",self.r))
+
 if __name__=="__main__":
     unittest.main()
