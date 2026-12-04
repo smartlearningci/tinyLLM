@@ -107,8 +107,16 @@ class Runner:
 def generation(runner,split,c,seq,n,styles,avoid):
     spec=dict(zip(CLASSES,DEFINITIONS))
     themes=TOPICS_I if c=="I" else TOPICS_J if c=="J" else THEMES
-    theme=themes[(seq+{"train":0,"validation":3,"test":7}[split])%len(themes)]
+    offset=(seq*3+{"train":0,"validation":3,"test":7}[split])%len(themes)
+    theme="; ".join(themes[(offset+j)%len(themes)] for j in range(4))
     constraints={"B":"Só número de pessoas, dobro ou metade.","C":"Ingrediente e quantidade disponível explícitos.","K":"Dúvida genuína ou múltiplas intenções; não pedido claro não suportado.","J":"Pedido culinário fora das funções atuais; varia entre conservação, nutrição, utensílios e criação."}
+    constraints.update({
+        "E":"Varia passos numerados, ordem de ações, primeiro/último passo e momento de adicionar ingredientes.",
+        "I":"Varia assuntos não culinários. Inclui perguntas sobre tempos, temperaturas, quantidades, instruções e trocas em contextos explicitamente não culinários.",
+        "J":"Varia pedidos culinários claros não suportados: congelação, conservação, nutrição, compras, utensílios e criação de receitas. Não confundas troca de utensílio com troca de ingrediente.",
+        "K":"Varia referências sem antecedente, ingrediente ou quantidade disponível em falta, pedidos incompletos e duas intenções distintas. Não confundas com pedidos claros não suportados.",
+        "F":"Pede como executar técnicas variadas, não a ordem ou duração de passos."
+    })
     # Converter défices acumulados em metas para este pedido, nunca pedir
     # centenas de exemplos de cada estilo num lote de 60.
     weights=styles if sum(styles.values()) else QUOTAS
@@ -188,7 +196,9 @@ def main():
     p.add_argument("--batch-size",type=int,default=60)
     p.add_argument("--audit-size",type=int,default=60)
     p.add_argument("--max-new-calls",type=int,default=20,help="0 sem limite local")
-    p.add_argument("--full",action="store_true",help="Dataset de 14300; por omissão piloto de 220")
+    stages=p.add_mutually_exclusive_group()
+    stages.add_argument("--full",action="store_true",help="Dataset de 14300; por omissão piloto de 220")
+    stages.add_argument("--stage2",action="store_true",help="1100 treino + 110 validação + 220 teste")
     p.add_argument("--codex",default="codex")
     a=p.parse_args()
     if not 10<=a.batch_size<=100 or not 10<=a.audit_size<=100 or a.max_new_calls<0: p.error("Limites inválidos")
@@ -199,8 +209,19 @@ def main():
         p.error("Modelo ou raciocínio alterado; preserva a execução anterior ou usa outro --dir.")
     if not cfg.exists(): save(cfg,config)
     runner=Runner(a,work/"calls")
-    targets=TARGETS if a.full else {"train":20}
+    targets=TARGETS if a.full else {"train":100,"validation":10,"test":20} if a.stage2 else {"train":20}
     candidates,votes=legacy_pool(root,a)
+    # Fixar o treino do piloto como subconjunto, sem voltar a auditar.
+    pilot=root/"dataset_piloto"/"train.jsonl"
+    if (a.stage2 or a.full) and pilot.exists():
+        previous=[json.loads(line) for line in pilot.read_text(encoding="utf-8").splitlines() if line.strip()]
+        if len(previous)!=220 or Counter(r["label"] for r in previous)!=dict.fromkeys(CLASSES,20):
+            raise ValueError("Piloto anterior inválido")
+        for row in previous:
+            d=row.get("audit",{})
+            if not good_question(row["question"]) or d.get("label")!=row["label"] or d.get("certain") is not True: raise ValueError("Piloto sem voto válido")
+            votes[row["question"]]=d
+        candidates=previous+candidates
     # Recupera todas as chamadas concluídas V4. Nunca reenvia perguntas já auditadas.
     seqs=Counter()
     for f in sorted(runner.folder.glob("gen_*.json")):
@@ -242,7 +263,8 @@ def main():
         # Auditoria em bloco de candidatos anteriores ainda sem voto, só para classes em falta.
         while True:
             accepted,seen=collect()
-            missing=[(s,c) for s in targets for c in CLASSES if len(accepted[s,c])<targets[s]]
+            order="KIJEFABCDGH" if a.stage2 else "".join(CLASSES)
+            missing=[(s,c) for s in targets for c in order if len(accepted[s,c])<targets[s]]
             if not missing: break
             pending=[]; local=set()
             for r in candidates:
@@ -266,16 +288,16 @@ def main():
     except (Stop,ValueError,KeyError,TypeError) as e:
         print("Pausa:",e,flush=True); report(); return 1
     accepted=report()
-    out=root/("dataset_v4" if a.full else "dataset_piloto")
+    out=root/("dataset_v4" if a.full else "dataset_stage2" if a.stage2 else "dataset_piloto")
     out.mkdir(parents=True,exist_ok=True)
     partitions={s:[r for c in CLASSES for r in accepted[s,c]] for s in targets}
-    if not a.full:
+    if not a.full and not a.stage2:
         for s,src in (("validation",VALIDATION),("test",TEST)):
             partitions[s]=[{"question":q,"label":c,"group":f"piloto_{s}_{c}","source":"author_assistant"} for c,qs in src.items() for q in qs]
     for s,rows in partitions.items():
         dest=out/(s+".jsonl"); tmp=dest.with_suffix(".tmp")
         tmp.write_text("".join(compact(r)+"\n" for r in rows),encoding="utf-8"); tmp.replace(dest)
-    load_data(out,TARGETS if a.full else {"train":20,"validation":5,"test":5})
+    load_data(out,targets if a.full or a.stage2 else {"train":20,"validation":5,"test":5})
     print("PRONTO:",out,"— avaliação preliminar; falta revisão semântica e quase duplicados.")
     return 0
 if __name__=="__main__":
