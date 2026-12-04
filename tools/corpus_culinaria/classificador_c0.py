@@ -63,7 +63,9 @@ def main():
     p.add_argument("--check-only",action="store_true")
     p.add_argument("--epochs",type=int,default=3)
     p.add_argument("--batch",type=int,default=16)
-    p.add_argument("--pilot",action="store_true",help="Microtreino: 20/5/5 exemplos por classe")
+    stages=p.add_mutually_exclusive_group()
+    stages.add_argument("--pilot",action="store_true",help="Microtreino: 20/5/5 exemplos por classe")
+    stages.add_argument("--stage2",action="store_true",help="Experiência intermédia: 100/10/20 exemplos por classe")
     p.add_argument("--lr",type=float,default=2e-5)
     a=p.parse_args()
     if a.epochs<1 or a.batch<1 or a.lr<=0: p.error("Parâmetros inválidos")
@@ -82,7 +84,7 @@ def main():
     import random
     random.seed(42)
     torch.manual_seed(42)
-    data=load_data(a.data,{"train":20,"validation":5,"test":5} if a.pilot else None)
+    data=load_data(a.data,{"train":20,"validation":5,"test":5} if a.pilot else {"train":100,"validation":10,"test":20} if a.stage2 else None)
     dev=torch.device("cuda" if torch.cuda.is_available() else "cpu")
     model=AutoModelForCausalLM.from_pretrained(a.model).to(dev)
     model.config.use_cache=False
@@ -156,6 +158,7 @@ def main():
     report["baseline_validation"]=baseline
     report["best_validation_macro_f1"]=best
     report["pilot"]=a.pilot
+    report["stage2"]=a.stage2
     (out/"report.json").write_text(json.dumps(report,indent=2))
     print("TEST",json.dumps(report))
 if __name__=="__main__":
