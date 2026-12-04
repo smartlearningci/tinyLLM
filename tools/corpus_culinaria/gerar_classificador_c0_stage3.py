@@ -3,6 +3,12 @@
 Não altera Stage2. Testes anteriores ficam reservados, não são treino.
 """
 import argparse
+import threading
+import fcntl
+import subprocess
+import tempfile
+import time
+from concurrent.futures import ThreadPoolExecutor
 from collections import Counter, defaultdict
 import json
 from pathlib import Path
@@ -11,7 +17,7 @@ import re
 import unicodedata
 from classificador_c0 import CLASSES, load_data
 from gerar_classificador_c0 import RULES
-from gerar_classificador_c0_economico import Runner, Stop, compact, read, save, good_question, usage
+from gerar_classificador_c0_economico import VERSION, QUOTA_ERRORS, digest, Stop, compact, read, save, good_question, usage
 from preparar_piloto_c0 import VALIDATION, TEST
 
 SUB={
@@ -109,6 +115,68 @@ def generate(runner,s,c,seq,requests,avoid):
               "— serão auditadas e as quotas finais mantêm-se.",flush=True)
     return qs
 
+class ParallelRunner:
+    def __init__(self,a,folder):
+        self.a=a; self.folder=folder; self.calls=0
+        self.lock=threading.Lock(); self.stopped=threading.Event()
+        folder.mkdir(parents=True,exist_ok=True)
+    def call(self,kind,payload,prompt,schema,validate):
+        model=(self.a.audit_model or self.a.model) if kind=="audit" else self.a.model
+        effort=self.a.audit_reasoning if kind=="audit" else self.a.reasoning
+        ident=digest([VERSION,kind,model,effort,payload,prompt,schema])
+        dest=self.folder/(kind+"_"+ident+".json")
+        if dest.exists():
+            rec=read(dest)
+            if rec["payload"]!=payload: raise ValueError("Cache incompatível")
+            validate(rec["result"])
+            return rec["result"]
+        # Recuperar resposta de eventos completos sem gastar uma nova chamada.
+        for ev in sorted(self.folder.glob(kind+"_"+ident+".*.events.jsonl"),reverse=True):
+            raw=ev.read_text(encoding="utf-8")
+            if not any('"turn.completed"' in line for line in raw.splitlines()): continue
+            for line in reversed(raw.splitlines()):
+                try:
+                    event=json.loads(line); item=event.get("item") or {}
+                    if event.get("type")!="item.completed" or item.get("type")!="agent_message": continue
+                    result=json.loads(item["text"]); validate(result)
+                except (ValueError,KeyError,TypeError): continue
+                save(dest,{"kind":kind,"payload":payload,"result":result,"usage":usage(raw),"model":model,"reasoning":effort,"recovered":True})
+                return result
+        with self.lock:
+            if self.stopped.is_set():
+                raise Stop("Execução em pausa.")
+            if self.a.max_new_calls and self.calls>=self.a.max_new_calls:
+                raise Stop("Limite local de chamadas atingido; retomar com o mesmo comando.")
+            self.calls+=1
+            call_id=self.calls
+        attempt=1
+        while (self.folder/(kind+"_"+ident+f".{attempt:03d}.events.jsonl")).exists(): attempt+=1
+        prefix=self.folder/(kind+"_"+ident+f".{attempt:03d}")
+        started=time.monotonic()
+        with tempfile.TemporaryDirectory() as d:
+            sp=Path(d)/"schema.json"; op=Path(d)/"out.json"
+            sp.write_text(compact(schema),encoding="utf-8")
+            cmd=[self.a.codex,"--ask-for-approval","never","-c","model_reasoning_effort="+effort,"exec","--sandbox","read-only","--skip-git-repo-check","--output-schema",str(sp),"--json","-o",str(op),"--model",model,"-"]
+            try:
+                res=subprocess.run(cmd,input=prompt,text=True,capture_output=True,timeout=600,cwd=d)
+            except subprocess.TimeoutExpired as e:
+                raw=e.stdout or ""
+                if isinstance(raw,bytes): raw=raw.decode(errors="replace")
+                Path(str(prefix)+".events.jsonl").write_text(raw,encoding="utf-8")
+                raise Stop("Timeout Codex; retomar sem perder chamadas concluídas.")
+            Path(str(prefix)+".events.jsonl").write_text(res.stdout,encoding="utf-8")
+            Path(str(prefix)+".stderr.txt").write_text(res.stderr,encoding="utf-8")
+            if any(k in (res.stdout+res.stderr).casefold() for k in QUOTA_ERRORS):
+                self.stopped.set()
+                raise Stop("Plafond Codex atingido. Nenhuma nova chamada será iniciada.")
+            if res.returncode or not op.exists():
+                raise Stop("Codex interrompido: "+res.stderr[-400:])
+            result=read(op); validate(result)
+        u=usage(res.stdout)
+        save(dest,{"kind":kind,"payload":payload,"result":result,"usage":u,"model":model,"reasoning":effort,"seconds":round(time.monotonic()-started,2)})
+        print(kind,"chamada",call_id,"tokens",u,flush=True)
+        return result
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--dir",default="dados/culinaria/classificador_c0")
@@ -119,15 +187,21 @@ def main():
     p.add_argument("--audit-size",type=int,default=80)
     p.add_argument("--max-new-calls",type=int,default=20)
     p.add_argument("--codex",default="codex")
+    p.add_argument("--workers",type=int,default=8)
+
     a=p.parse_args()
     if not 10<=a.batch_size<=100 or not 10<=a.audit_size<=100 or a.max_new_calls<0: p.error("Limites inválidos")
+    if not 1<=a.workers<=32: p.error("--workers deve estar entre 1 e 32")
     root=Path(a.dir); work=root/"stage3_quality_v1"; work.mkdir(parents=True,exist_ok=True)
+    lockfile=(work/"coordinator.lock").open("a")
+    try: fcntl.flock(lockfile,fcntl.LOCK_EX|fcntl.LOCK_NB)
+    except BlockingIOError: p.error("Já existe um coordenador ativo. Não iniciar outra instância.")
     config={"version":1,"taxonomy":SUB,"targets":TARGET,"model":a.model,"audit_model":a.audit_model or a.model,
         "reasoning":a.reasoning,"audit_reasoning":a.audit_reasoning}
     cfg=work/"config.json"
     if cfg.exists() and read(cfg)!=config: p.error("Configuração alterada; não misturar caches.")
     if not cfg.exists(): save(cfg,config)
-    runner=Runner(a,work/"calls")
+    runner=ParallelRunner(a,work/"calls")
     old=root/"dataset_stage2"
     previous=load_data(old,{"train":100,"validation":10,"test":20})
     reserved={key(q) for q in FIXED}
@@ -180,42 +254,97 @@ def main():
         save(work/"estado.json",stats)
         print(json.dumps({k:v for k,v in stats.items() if k!="subtypes"},ensure_ascii=False,indent=2),flush=True)
         return accepted
+    # Persistir planos antes de lançar subprocessos: a retoma repete os
+    # mesmos argumentos e recupera caches/eventos pelo mesmo hash.
+    plans=work/"plans"; plans.mkdir(exist_ok=True)
+    def run_job(job):
+        if job["kind"]=="audit":
+            return audit(runner,job["questions"])
+        return generate(runner,job["split"],job["class"],job["seq"],job["requests"],job["avoid"])
+    def apply(job,result):
+        if job["kind"]=="audit":
+            qs=job["questions"]
+            for d in result: votes[qs[d["id"]]]=d
+        else:
+            s,c,seq=job["split"],job["class"],job["seq"]
+            group=f"{s}_{c}_stage3_{seq:06d}"
+            seqs[s,c]=max(seqs[s,c],seq+1)
+            # O cache pode já ter sido importado no arranque.
+            if not any(r["group"]==group for r in candidates):
+                for x in result:
+                    candidates.append({"question":x["question"],"label":c,"split":s,"requested_subtype":x["subtype"],"group":group,"source":"stage3"})
+    def execute_wave(jobs):
+        files=[]
+        for job in jobs:
+            f=plans/(digest(job)+".json")
+            if not f.exists(): save(f,job)
+            files.append(f)
+        error=None
+        with ThreadPoolExecutor(max_workers=a.workers) as pool:
+            futures=[pool.submit(run_job,job) for job in jobs]
+            try:
+                # Aplicar por ordem de planeamento, não por tempo de resposta.
+                for job,f,future in zip(jobs,files,futures):
+                    try:
+                        result=future.result()
+                        apply(job,result)
+                        f.unlink(missing_ok=True)
+                    except Exception as e:
+                        runner.stopped.set()
+                        if error is None: error=e
+            except KeyboardInterrupt:
+                runner.stopped.set()
+                for future in futures: future.cancel()
+                print("Interrupção: a guardar as chamadas em curso; planos mantidos.",flush=True)
+                raise
+        if error is not None: raise error
     try:
+        # Planos não concluídos de uma execução anterior têm prioridade.
+        pending_plans=[read(f) for f in sorted(plans.glob("*.json"))]
+        for offset in range(0,len(pending_plans),a.workers):
+            execute_wave(pending_plans[offset:offset+a.workers])
         while True:
             accepted,seen,_=collect()
             pending=[]; local=set()
             for r in candidates:
                 q=r["question"]; k=key(q)
-                if q not in votes and k not in seen and q not in local:
-                    pending.append(q); local.add(q)
-                if len(pending)>=a.audit_size: break
+                if q not in votes and k not in seen and k not in local:
+                    pending.append(q); local.add(k)
+                if len(pending)>=a.audit_size*a.workers: break
             if pending:
-                for d in audit(runner,pending): votes[pending[d["id"]]]=d
-                continue
-            # Gerar primeiro treino, depois partições inéditas.
-            missing=[(s,c) for s in TARGET for c in "AJKIFBCDEGH" if any(len(accepted[s,c,i])<quota(s,c) for i in range(len(SUB[c])))]
-            if not missing: break
-            s,c=missing[0]
-            deficits={i:quota(s,c)-len(accepted[s,c,i]) for i in range(len(SUB[c]))}
-            requests=Counter()
-            # Lotes mistos por subtipo reduzem chamadas e custo fixo do CLI.
-            for _ in range(a.batch_size):
-                eligible=[i for i in deficits if requests[str(i)]<min(a.batch_size,max(0,(deficits[i]*4+2)//3))]
-                if not eligible: break
-                i=max(eligible,key=lambda j:(deficits[j]-requests[str(j)],-j))
-                requests[str(i)]+=1
-            requests=dict(requests)
-            # Amostra determinística de exemplos aceites + rejeitados do último lote.
-            pool=[r["question"] for r in candidates if r["label"]==c and r["split"]==s]
-            seq=seqs[s,c]
-            rng=random.Random(31000+seq)
-            avoid=rng.sample(pool,min(20,len(pool))) if pool else []
-            print(s,c,"défices",deficits,"pedido",requests,flush=True)
-            qs=generate(runner,s,c,seq,requests,avoid)
-            seqs[s,c]+=1
-            for x in qs: candidates.append({"question":x["question"],"label":c,"split":s,"requested_subtype":x["subtype"],"group":f"{s}_{c}_stage3_{seq:06d}","source":"stage3"})
-    except (Stop,ValueError,KeyError,TypeError) as e:
-        print("Pausa:",e,flush=True); report(); return 1
+                jobs=[{"kind":"audit","questions":pending[i:i+a.audit_size]} for i in range(0,len(pending),a.audit_size)]
+            else:
+                missing=[(s,c) for s in TARGET for c in "AJKIFBCDEGH" if any(len(accepted[s,c,i])<quota(s,c) for i in range(len(SUB[c])))]
+                if not missing: break
+                # Uma geração por classe em cada vaga; não pedir o mesmo
+                # défice a vários workers. Manter a ordem das partições.
+                phase=missing[0][0]
+                jobs=[]
+                for s,c in [sc for sc in missing if sc[0]==phase][:a.workers]:
+                    deficits={i:quota(s,c)-len(accepted[s,c,i]) for i in range(len(SUB[c]))}
+                    requests=Counter()
+                    for _ in range(a.batch_size):
+                        eligible=[i for i in deficits if requests[str(i)]<min(a.batch_size,max(0,(deficits[i]*4+2)//3))]
+                        if not eligible: break
+                        i=max(eligible,key=lambda j:(deficits[j]-requests[str(j)],-j))
+                        requests[str(i)]+=1
+                    requests=dict(requests)
+                    prior=[r["question"] for r in candidates if r["label"]==c and r["split"]==s]
+                    seq=seqs[s,c]
+                    rng=random.Random(31000+seq)
+                    avoid=rng.sample(prior,min(20,len(prior))) if prior else []
+                    print(s,c,"défices",deficits,"pedido",requests,flush=True)
+                    jobs.append({"kind":"gen","split":s,"class":c,"seq":seq,"requests":requests,"avoid":avoid})
+            if a.max_new_calls:
+                remaining=a.max_new_calls-runner.calls
+                if remaining<=0: raise Stop("Limite local de chamadas atingido.")
+                jobs=jobs[:remaining]
+            print("Vaga:",len(jobs),"workers ativos; tipo:",jobs[0]["kind"],flush=True)
+            execute_wave(jobs)
+            accepted,_,_=collect()
+            print("Progresso aceite:",sum(map(len,accepted.values())),"/",sum(TARGET.values())*len(CLASSES),flush=True)
+    except (Stop,ValueError,KeyError,TypeError,OSError,KeyboardInterrupt) as e:
+        print("Pausa:",e or "Interrupção pelo utilizador",flush=True); report(); return 1
     accepted=report()
     out=root/"dataset_stage3"; out.mkdir(parents=True,exist_ok=True)
     for s in TARGET:
