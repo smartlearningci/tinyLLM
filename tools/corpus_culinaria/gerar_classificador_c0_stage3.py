@@ -52,8 +52,25 @@ def schema_array(name,props,required,n):
         "items":{"type":"object","properties":props,"required":required,"additionalProperties":False}}},
         "required":[name],"additionalProperties":False}
 
-def audit(runner,questions):
+def valid_decisions(items,n):
+    """Não adivinhar IDs, classes ou subtipos; rejeitar IDs repetidos."""
+    if not isinstance(items,list): return []
+    counts=Counter(d["id"] for d in items if isinstance(d,dict) and type(d.get("id")) is int)
+    valid=[]
+    for d in items:
+        if not isinstance(d,dict): continue
+        i=d.get("id"); label=d.get("label"); subtype=d.get("subtype")
+        if type(i) is not int or not 0<=i<n or counts[i]!=1: continue
+        if not isinstance(label,str) or label not in SUB: continue
+        if type(subtype) is not int or not -1<=subtype<len(SUB[label]): continue
+        if d.get("style") not in STYLES: continue
+        if type(d.get("certain")) is not bool or type(d.get("natural")) is not bool: continue
+        valid.append(d)
+    return valid
+
+def audit(runner,questions,revision=0):
     payload={"stage":3,"questions":questions,"taxonomy":SUB}
+    if revision: payload["revision"]=revision
     prompt=("Auditoria CEGA. Classifica as perguntas PT-PT sem ver a intenção de geração. "+RULES+
         "\nSubtipos por classe, numerados a partir de zero: "+compact(SUB)+
         "\nEscolhe label A-K e subtype (índice da classe escolhida). certain=true apenas se a intenção e o subtipo forem claros. "
@@ -69,13 +86,14 @@ def audit(runner,questions):
         "subtype":{"type":"integer"},"certain":{"type":"boolean"},"natural":{"type":"boolean"},
         "style":{"type":"string","enum":STYLES}},["id","label","subtype","certain","natural","style"],len(questions))
     def validate(r):
-        ds=r["decisions"]
-        if sorted(d["id"] for d in ds)!=list(range(len(questions))): raise ValueError("IDs inválidos")
-        for d in ds:
-            if d["label"] not in SUB or not -1<=d["subtype"]<len(SUB[d["label"]]) or d["style"] not in STYLES:
-                raise ValueError("Auditoria inválida")
-            if type(d["certain"]) is not bool or type(d["natural"]) is not bool: raise ValueError("Flags inválidas")
-    return runner.call("audit",payload,prompt,schema,validate)["decisions"]
+        if not isinstance(r,dict) or not isinstance(r.get("decisions"),list):
+            raise ValueError("Auditoria sem lista de decisões")
+    raw=runner.call("audit",payload,prompt,schema,validate)["decisions"]
+    valid=valid_decisions(raw,len(questions))
+    if len(valid)!=len(questions):
+        print("AVISO auditoria:",len(valid),"/",len(questions),
+              "decisões tecnicamente válidas; restantes serão reauditadas.",flush=True)
+    return valid
 
 def valid_generated(items,c):
     # Quotas pedidas são uma meta de geração. Só as quotas do dataset
@@ -243,7 +261,7 @@ def main():
             candidates.append({"question":x["question"],"label":c,"split":s,"requested_subtype":x["subtype"],"group":f"{s}_{c}_stage3_{seq:06d}","source":"stage3"})
     for f in sorted(runner.folder.glob("audit_*.json")):
         rec=read(f); qs=rec["payload"]["questions"]
-        for d in rec["result"]["decisions"]: votes[qs[d["id"]]]=d
+        for d in valid_decisions(rec["result"]["decisions"],len(qs)): votes[qs[d["id"]]]=d
     def collect():
         accepted=defaultdict(list); seen=set(reserved); rejects=Counter()
         # Prioridade a treino antigo válido; depois lotes ordenados por sequência.
@@ -279,7 +297,7 @@ def main():
     plans=work/"plans"; plans.mkdir(exist_ok=True)
     def run_job(job):
         if job["kind"]=="audit":
-            return audit(runner,job["questions"])
+            return audit(runner,job["questions"],job.get("revision",0))
         return generate(runner,job["split"],job["class"],job["seq"],job["requests"],job["avoid"])
     def apply(job,result):
         if job["kind"]=="audit":
@@ -309,6 +327,30 @@ def main():
                     try:
                         result=future.result()
                         apply(job,result)
+                        if job["kind"]=="audit":
+                            valid_ids={d["id"] for d in result}
+                            remaining=[q for i,q in enumerate(job["questions"]) if i not in valid_ids and q not in votes]
+                            # Alterar o payload (e portanto o hash) para não reler
+                            # indefinidamente uma auditoria parcial do cache.
+                            if remaining:
+                                if len(remaining)==len(job["questions"]):
+                                    if len(remaining)==1:
+                                        follow={"kind":"audit","questions":remaining,"revision":job.get("revision",0)+1}
+                                        fp=plans/(digest(follow)+".json")
+                                        if not fp.exists(): save(fp,follow)
+                                        if follow["revision"]%a.attempts==0:
+                                            timed_out.append(follow)
+                                            print("AUDITORIA PENDENTE: decisão individual inválida; retomar mais tarde.",flush=True)
+                                        f.unlink(missing_ok=True)
+                                        continue
+                                    middle=len(remaining)//2
+                                    chunks=[remaining[:middle],remaining[middle:]]
+                                else:
+                                    chunks=[remaining[i:i+a.audit_size] for i in range(0,len(remaining),a.audit_size)]
+                                for chunk in chunks:
+                                    follow={"kind":"audit","questions":chunk}
+                                    fp=plans/(digest(follow)+".json")
+                                    if not fp.exists(): save(fp,follow)
                         f.unlink(missing_ok=True)
                     except RetryableTimeout as e:
                         # Não parar os outros workers; manter o plano para retoma.
@@ -331,6 +373,11 @@ def main():
         for offset in range(0,len(pending_plans),a.workers):
             deferred.extend(execute_wave(pending_plans[offset:offset+a.workers]))
         while True:
+            deferred_ids={digest(job) for job in deferred}
+            followups=[read(f) for f in sorted(plans.glob("*.json")) if f.stem not in deferred_ids]
+            if followups:
+                deferred.extend(execute_wave(followups[:a.workers]))
+                continue
             accepted,seen,_=collect()
             pending=[]; local=set()
             # Não recriar lotes que esgotaram as tentativas nesta execução.
