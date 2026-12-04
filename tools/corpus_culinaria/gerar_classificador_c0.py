@@ -42,7 +42,7 @@ def call_codex(model,instruction,schema,effort="low"):
         sp=Path(d)/"schema.json"; op=Path(d)/"out.json"
         sp.write_text(json.dumps(schema))
         cmd=["codex","--ask-for-approval","never","-c","model_reasoning_effort="+effort,"exec","--sandbox","read-only","--skip-git-repo-check","--output-schema",str(sp),"--json","-o",str(op),"--model",model,"-"]
-        res=subprocess.run(cmd,input=instruction,text=True,capture_output=True,timeout=300)
+        res=subprocess.run(cmd,input=instruction,text=True,capture_output=True,timeout=300,cwd=d)
         if res.returncode or not op.exists():
             raise RuntimeError("Codex interrompido: "+res.stderr[-1000:])
         return json.loads(op.read_text(encoding="utf-8"))
@@ -53,7 +53,7 @@ def main():
     p.add_argument("--model",default="gpt-6-luna")
     p.add_argument("--audit-model",default=None)
     p.add_argument("--limit",type=int,default=0,help="Máximo de lotes finalizados nesta execução; 0 sem limite")
-    p.add_argument("--max-attempts",type=int,default=5,help="Máximo de novos lotes de candidatos por grupo nesta execução")
+    p.add_argument("--max-attempts",type=int,default=5,help="Máximo de tentativas por estilo em falta e grupo nesta execução")
     a=p.parse_args()
     if a.limit<0 or a.max_attempts<1: p.error("Limites inválidos")
     root=Path(a.dir)
@@ -66,7 +66,7 @@ def main():
     def questions(path,legacy=False):
         rows=json.loads(path.read_text(encoding="utf-8"))
         qs=[r["question"] for r in rows] if legacy else rows
-        if not isinstance(qs,list) or len(qs)!=20 or any(not isinstance(q,str) or not q.strip() or "\n" in q or len(q)>400 for q in qs):
+        if not isinstance(qs,list) or not 1<=len(qs)<=20 or any(not isinstance(q,str) or not q.strip() or "\n" in q or len(q)>400 for q in qs):
             raise ValueError("Candidatos inválidos: "+str(path))
         return qs
     def audit(qs):
@@ -130,23 +130,50 @@ Perguntas: {json.dumps(numbered,ensure_ascii=False)}"""
             existing=sorted(extra.glob(group+"_*.json"))
             for f in existing:
                 if len(accepted)<20: process(questions(f))
-            for attempt in range(a.max_attempts):
-                if len(accepted)==20: break
+            attempts=dict.fromkeys(QUOTAS,0)
+            sequence=len(existing)
+            while len(accepted)<20:
+                available=[e for e in QUOTAS if remaining[e]>0 and attempts[e]<a.max_attempts]
+                if not available: break
+                target=max(available,key=lambda e:remaining[e])
+                attempts[target]+=1
+                n=min(20,max(4,remaining[target]*2))
                 tema=THEMES[(i+{"train":0,"validation":3,"test":7}[split])%len(THEMES)]
                 if c=="I": tema=TOPICS_I[i%len(TOPICS_I)]
                 if c=="J": tema=TOPICS_J[i%len(TOPICS_J)]
-                instruction=f"""Cria exatamente 20 perguntas originais em português europeu, TODAS com esta única intenção: {spec[c]}.
-Nenhuma pergunta pode pertencer a outra intenção. Tema indicativo: {tema}, se adequado.
-Estilos disponíveis: {json.dumps(ESTILOS,ensure_ascii=False)}. Faltam estas quotas: {json.dumps(remaining,ensure_ascii=False)}. Gera candidatos apenas dos estilos em falta, dando prioridade aos que faltam mais. Se faltarem poucos, gera várias alternativas distintas. As perguntas curtas têm obrigatoriamente 2 a 5 palavras; as outras mais de 5. Para B, apenas número de pessoas, dobro ou metade; para C, quantidade disponível e ingrediente explícitos. Para E, varia consultas de passos numerados e ordem das ações. Para H, varia operações e equipamentos. Para J, não te limites a criar receitas. Para K, distingue um pedido claro não suportado de uma dúvida genuína. Nunca omitas informação essencial para identificar a intenção. Para intenção ambígua, produz ambiguidades genuínas. Uma receita está selecionada, sem histórico de conversa.
-Evita repetir perguntas já aceites: {json.dumps([r["question"] for r in accepted],ensure_ascii=False)}.
-Lote {group}, tentativa {len(existing)+attempt}. Varia os cenários e vocabulário. Não incluas respostas, rótulos, exemplos de outras intenções ou conteúdo copiado. Devolve apenas as 20 perguntas."""
-                qs=call_codex(a.model,instruction,gen_schema)["questions"]
-                if not isinstance(qs,list) or len(qs)!=20 or any(not isinstance(q,str) or not q.strip() or "\n" in q or len(q)>400 for q in qs):
+                # Uma única intenção e um único estilo por pedido, sem exemplos de outras classes.
+                extra_rules={
+                    "B":"Apenas ajustar para um número de pessoas, dobro ou metade.",
+                    "C":"Inclui o ingrediente, a quantidade disponível e a intenção de saber se chega ou quanto falta.",
+                    "K":"A dúvida deve ser genuína, não um pedido claro de funcionalidade indisponível.",
+                    "J":"Pedido culinário claro não suportado pelas ferramentas atuais."
+                }
+                hints={
+                    "curta":"Cada pergunta deve ter entre 2 e 5 palavras, contando números como palavras. Elimina tudo o que não for essencial.",
+                    "erro":"Cada pergunta deve conter pelo menos um erro ortográfico ou lapso de teclado evidente, como uma letra trocada, em falta ou repetida. Não basta omitir pontuação. Mantém o sentido.",
+                    "coloquial":"Usa marcas claras de oralidade, expressões espontâneas e linguagem informal portuguesa. Não basta tratar por tu.",
+                    "implicita":"Exprime a intenção de modo indireto, mas sem deixar dúvida sobre o pedido.",
+                    "complexa":"Inclui uma situação ou condição adicional, mantendo uma única intenção.",
+                    "direta":"Formula o pedido de forma explícita e natural."
+                }
+                length_rule="2 a 5 palavras" if target=="curta" else "mais de 5 palavras"
+                instruction=f"""Escreve {n} perguntas distintas em português europeu.
+INTENÇÃO ÚNICA: {spec[c]} {extra_rules.get(c,"")}
+ESTILO ÚNICO: {ESTILOS[target]}. {hints[target]}
+COMPRIMENTO OBRIGATÓRIO: {length_rule}.
+Todas as {n} perguntas devem respeitar simultaneamente a intenção, o estilo e o comprimento. Tema indicativo: {tema}. Existe uma receita selecionada, mas não existe histórico. Não uses outras intenções nem outros estilos. Não repitas estas perguntas: {json.dumps([r["question"] for r in accepted],ensure_ascii=False)}.
+Varia o vocabulário e as situações. Identificador de geração {group}-{sequence}. Devolve apenas as perguntas, sem respostas nem rótulos."""
+                schema={"type":"object","properties":{"questions":{"type":"array","items":{"type":"string"},"minItems":n,"maxItems":n}},"required":["questions"],"additionalProperties":False}
+                print(group,"a gerar estilo:",target,"faltam:",remaining[target],flush=True)
+                qs=call_codex(a.model,instruction,schema,"medium")["questions"]
+                if not isinstance(qs,list) or len(qs)!=n or any(not isinstance(q,str) or not q.strip() or "\n" in q or len(q)>400 for q in qs):
                     raise ValueError("Geração inválida")
-                f=extra/(group+"_%06d.json"%(len(existing)+attempt))
+                f=extra/(group+"_%06d.json"%sequence)
+                sequence+=1
                 if f.exists(): raise ValueError("Ficheiro candidato já existe")
                 save(f,qs)
                 process(qs)
+                print("Quotas ainda em falta:",{e:n for e,n in remaining.items() if n},flush=True)
             if len(accepted)!=20:
                 print("Grupo incompleto; candidatos e auditorias guardados. Retoma com o mesmo comando.",group)
                 return 1
