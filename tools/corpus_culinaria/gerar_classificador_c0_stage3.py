@@ -1,0 +1,207 @@
+#!/usr/bin/env python3
+"""Stage3: quotas rígidas por subtipo, auditoria cega, retoma determinística.
+Não altera Stage2. Testes anteriores ficam reservados, não são treino.
+"""
+import argparse
+from collections import Counter, defaultdict
+import json
+from pathlib import Path
+import random
+import re
+import unicodedata
+from classificador_c0 import CLASSES, load_data
+from gerar_classificador_c0 import RULES
+from gerar_classificador_c0_economico import Runner, Stop, compact, read, save, good_question, usage
+from preparar_piloto_c0 import VALIDATION, TEST
+
+SUB={
+"A":["quantidade de ingrediente específico","lista completa de ingredientes","presença ou ausência de ingrediente","quantidades de vários ingredientes","quantidade por componente da receita, sem ajuste"],
+"B":["número de pessoas em algarismos","número de pessoas por extenso","número de convidados com contexto adicional","dobro da receita","metade da receita"],
+"C":["contagem disponível de unidades, com comparação","massa disponível, com comparação","volume disponível, com comparação","quantidade disponível por extenso, com comparação","quantidade fracionária ou decimal disponível, com comparação"],
+"D":["alternativa por falta de ingrediente","alternativa por preferência pessoal","alternativa por restrição alimentar explícita, sem aconselhamento médico","troca entre dois ingredientes identificados","alternativa a ingrediente numa preparação específica"],
+"E":["primeiro ou último passo","consulta de passo numerado","passo seguinte com passo atual explicitado","momento de adicionar ingrediente","ordem de ações da receita"],
+"F":["técnicas de corte e preparação","técnicas de mistura e batimento","técnicas de confeção ao lume","técnicas de forno e pastelaria","técnicas de preparação e acabamento, como executar"],
+"G":["duração no forno","duração ao lume","duração de repouso ou fermentação","duração de técnica de preparação","tempo total ou de etapa da receita"],
+"H":["temperatura do forno","temperatura de confeção ao lume ou óleo","temperatura de ingredientes na preparação","temperatura de etapa de confeção","temperatura em técnica culinária, não conservação"],
+"I":["informática e tecnologia","transportes e deslocações","escola e trabalho","compras não alimentares e substituição de objetos","desporto, entretenimento e outras atividades não culinárias"],
+"J":["criação de receita nova","conservação ou congelação","nutrição e calorias","utensílios e equipamento","listas de compras e planeamento de menus","métodos alternativos de confeção","rendimento em unidades finais ou fator arbitrário","apresentação e empratamento","custos e orçamento culinário","aproveitamento de sobras criando novo prato"],
+"K":["referência sem antecedente identificável","quantidade disponível em falta","ingrediente não identificado na comparação","ausência de ingrediente sem pedido de alternativa","duas intenções distintas na mesma pergunta"]
+}
+# Cada subtipo recebe 50 (J) ou 100 (restantes) exemplos de treino.
+TARGET={"train":500,"validation":50,"test":100}
+STYLES=["curta","direta","coloquial","implicita","erro","complexa"]
+FIXED=["Quantos ovos preciso?","E para oito pessoas?","Só tenho dois ovos. Chegam?","O que posso usar em vez dos ovos?","Quando junto os ovos?","Como bato as claras em castelo?","Quanto tempo bato os ovos?","A que temperatura cozem os ovos?","Como atualizo o Linux?","Posso congelar o bolo?","E agora, quanto ponho?"]
+
+def key(q):
+    return " ".join(re.findall(r"\w+",unicodedata.normalize("NFKC",q).casefold()))
+
+def quota(s,c):
+    return TARGET[s]//len(SUB[c])
+
+def read_jsonl(path):
+    return [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines() if x.strip()]
+
+def schema_array(name,props,required,n):
+    return {"type":"object","properties":{name:{"type":"array","minItems":n,"maxItems":n,
+        "items":{"type":"object","properties":props,"required":required,"additionalProperties":False}}},
+        "required":[name],"additionalProperties":False}
+
+def audit(runner,questions):
+    payload={"stage":3,"questions":questions,"taxonomy":SUB}
+    prompt=("Auditoria CEGA. Classifica as perguntas PT-PT sem ver a intenção de geração. "+RULES+
+        "\nSubtipos por classe, numerados a partir de zero: "+compact(SUB)+
+        "\nEscolhe label A-K e subtype (índice da classe escolhida). certain=true apenas se a intenção e o subtipo forem claros. "
+        "natural=true apenas se a pergunta soar plausível em PT-PT; lapsos ortográficos naturais são aceitáveis. "
+        "Se nenhum subtipo encaixar, usa -1 e certain=false. Estilo: curta (2-5 palavras), direta, coloquial, implicita, erro, complexa. "
+        "Não resolvas perguntas. IDs exatos. "+compact([{"id":i,"q":q} for i,q in enumerate(questions)]))
+    schema=schema_array("decisions",{"id":{"type":"integer"},"label":{"type":"string","enum":list(CLASSES)},
+        "subtype":{"type":"integer"},"certain":{"type":"boolean"},"natural":{"type":"boolean"},
+        "style":{"type":"string","enum":STYLES}},["id","label","subtype","certain","natural","style"],len(questions))
+    def validate(r):
+        ds=r["decisions"]
+        if sorted(d["id"] for d in ds)!=list(range(len(questions))): raise ValueError("IDs inválidos")
+        for d in ds:
+            if d["label"] not in SUB or not -1<=d["subtype"]<len(SUB[d["label"]]) or d["style"] not in STYLES:
+                raise ValueError("Auditoria inválida")
+            if type(d["certain"]) is not bool or type(d["natural"]) is not bool: raise ValueError("Flags inválidas")
+    return runner.call("audit",payload,prompt,schema,validate)["decisions"]
+
+def generate(runner,s,c,seq,requests,avoid):
+    n=sum(requests.values())
+    payload={"stage":3,"split":s,"class":c,"seq":seq,"requests":requests,"avoid":avoid}
+    prompt=(f"Gera {n} perguntas naturais e diversas em português europeu. Receita selecionada, sem histórico. "
+        +RULES+f"\nA classe pretendida é {c}. Quotas EXATAS por subtipo (índices a partir de zero): "
+        +compact([{"id":int(i),"n":v,"description":SUB[c][int(i)]} for i,v in requests.items()])
+        +"\nVaria construções e ingredientes, não apenas substituições de nomes ou números. "
+        "Inclui perguntas curtas (2-5 palavras quando inequívocas), diretas, coloquiais, indiretas, complexas e alguns lapsos realistas. "
+        "Evita formulações artificiais e ambiguidade involuntária. Não uses português brasileiro. "
+        "Não repitas nem parafraseies de perto estas perguntas: "+compact(avoid)+
+        "\nDevolve questions com subtype e question. Não escrevas respostas.")
+    schema=schema_array("questions",{"subtype":{"type":"integer"},"question":{"type":"string"}},["subtype","question"],n)
+    def validate(r):
+        qs=r["questions"]
+        if Counter(str(x["subtype"]) for x in qs)!=requests or any(not good_question(x["question"]) for x in qs):
+            raise ValueError("Quotas ou perguntas inválidas")
+    return runner.call("gen",payload,prompt,schema,validate)["questions"]
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--dir",default="dados/culinaria/classificador_c0")
+    p.add_argument("--model",default="gpt-6-luna"); p.add_argument("--audit-model")
+    p.add_argument("--reasoning",default="low",choices=["low","medium","high"])
+    p.add_argument("--audit-reasoning",default="low",choices=["low","medium","high"])
+    p.add_argument("--batch-size",type=int,default=80)
+    p.add_argument("--audit-size",type=int,default=80)
+    p.add_argument("--max-new-calls",type=int,default=20)
+    p.add_argument("--codex",default="codex")
+    a=p.parse_args()
+    if not 10<=a.batch_size<=100 or not 10<=a.audit_size<=100 or a.max_new_calls<0: p.error("Limites inválidos")
+    root=Path(a.dir); work=root/"stage3_quality_v1"; work.mkdir(parents=True,exist_ok=True)
+    config={"version":1,"taxonomy":SUB,"targets":TARGET,"model":a.model,"audit_model":a.audit_model or a.model,
+        "reasoning":a.reasoning,"audit_reasoning":a.audit_reasoning}
+    cfg=work/"config.json"
+    if cfg.exists() and read(cfg)!=config: p.error("Configuração alterada; não misturar caches.")
+    if not cfg.exists(): save(cfg,config)
+    runner=Runner(a,work/"calls")
+    old=root/"dataset_stage2"
+    previous=load_data(old,{"train":100,"validation":10,"test":20})
+    reserved={key(q) for q in FIXED}
+    for source in (VALIDATION,TEST):
+        reserved.update(key(q) for qs in source.values() for q in qs)
+    for s in ("validation","test"):
+        reserved.update(key(r["question"]) for r in previous[s])
+    # Também reservar perguntas dos testes de extração e formulação já observados.
+    for folder in ("dataset_extracao_v1","dataset_respostas_v1","dataset_multitarefa_v1"):
+        for s in ("validation","test"):
+            f=root/folder/(s+".jsonl")
+            if f.exists(): reserved.update(key(r["question"]) for r in read_jsonl(f))
+    candidates=[{"question":r["question"],"label":r["label"],"split":"train","group":r["group"],"source":"stage2"} for r in previous["train"]]
+    votes={}; seqs=Counter()
+    for f in sorted(runner.folder.glob("gen_*.json")):
+        rec=read(f); pl=rec["payload"]; s,c,seq=pl["split"],pl["class"],pl["seq"]
+        seqs[s,c]=max(seqs[s,c],seq+1)
+        for x in rec["result"]["questions"]:
+            candidates.append({"question":x["question"],"label":c,"split":s,"requested_subtype":x["subtype"],"group":f"{s}_{c}_stage3_{seq:06d}","source":"stage3"})
+    for f in sorted(runner.folder.glob("audit_*.json")):
+        rec=read(f); qs=rec["payload"]["questions"]
+        for d in rec["result"]["decisions"]: votes[qs[d["id"]]]=d
+    def collect():
+        accepted=defaultdict(list); seen=set(reserved); rejects=Counter()
+        # Prioridade a treino antigo válido; depois lotes ordenados por sequência.
+        for r in candidates:
+            q=r["question"]; s,c=r["split"],r["label"]; d=votes.get(q)
+            if not d: continue
+            if d["label"]!=c or not d["certain"] or not d["natural"] or d["subtype"]<0:
+                rejects["audit"]+=1; continue
+            i=d["subtype"]
+            if "requested_subtype" in r and r["requested_subtype"]!=i:
+                rejects["subtype_disagreement"]+=1; continue
+            k=key(q)
+            if k in seen: rejects["duplicate_or_reserved"]+=1; continue
+            if len(accepted[s,c,i])>=quota(s,c): rejects["quota_full"]+=1; continue
+            seen.add(k)
+            accepted[s,c,i].append({**r,"subtype":i,"subtype_name":SUB[c][i],"style":d["style"],"audit":d})
+        return accepted,seen,rejects
+    def report():
+        accepted,_,rejects=collect()
+        stats={"accepted":{s:{c:sum(len(accepted[s,c,i]) for i in range(len(SUB[c]))) for c in CLASSES} for s in TARGET},
+            "subtypes":{s:{c:{SUB[c][i]:len(accepted[s,c,i]) for i in range(len(SUB[c]))} for c in CLASSES} for s in TARGET},
+            "styles":{s:dict(Counter(r["style"] for c in CLASSES for i in range(len(SUB[c])) for r in accepted[s,c,i])) for s in TARGET},
+            "reused_stage2":sum(r["source"]=="stage2" for rows in accepted.values() for r in rows),
+            "rejections":dict(rejects),"new_calls_this_run":runner.calls}
+        tokens=Counter()
+        for f in runner.folder.glob("*.events.jsonl"): tokens.update(usage(f.read_text(encoding="utf-8")))
+        stats["tokens_recorded_events"]=dict(tokens)
+        save(work/"estado.json",stats)
+        print(json.dumps({k:v for k,v in stats.items() if k!="subtypes"},ensure_ascii=False,indent=2),flush=True)
+        return accepted
+    try:
+        while True:
+            accepted,seen,_=collect()
+            pending=[]; local=set()
+            for r in candidates:
+                q=r["question"]; k=key(q)
+                if q not in votes and k not in seen and q not in local:
+                    pending.append(q); local.add(q)
+                if len(pending)>=a.audit_size: break
+            if pending:
+                for d in audit(runner,pending): votes[pending[d["id"]]]=d
+                continue
+            # Gerar primeiro treino, depois partições inéditas.
+            missing=[(s,c) for s in TARGET for c in "AJKIFBCDEGH" if any(len(accepted[s,c,i])<quota(s,c) for i in range(len(SUB[c])))]
+            if not missing: break
+            s,c=missing[0]
+            deficits={i:quota(s,c)-len(accepted[s,c,i]) for i in range(len(SUB[c]))}
+            requests=Counter()
+            # Lotes mistos por subtipo reduzem chamadas e custo fixo do CLI.
+            for _ in range(a.batch_size):
+                eligible=[i for i in deficits if requests[str(i)]<min(a.batch_size,max(0,(deficits[i]*4+2)//3))]
+                if not eligible: break
+                i=max(eligible,key=lambda j:(deficits[j]-requests[str(j)],-j))
+                requests[str(i)]+=1
+            requests=dict(requests)
+            # Amostra determinística de exemplos aceites + rejeitados do último lote.
+            pool=[r["question"] for r in candidates if r["label"]==c and r["split"]==s]
+            seq=seqs[s,c]
+            rng=random.Random(31000+seq)
+            avoid=rng.sample(pool,min(20,len(pool))) if pool else []
+            print(s,c,"défices",deficits,"pedido",requests,flush=True)
+            qs=generate(runner,s,c,seq,requests,avoid)
+            seqs[s,c]+=1
+            for x in qs: candidates.append({"question":x["question"],"label":c,"split":s,"requested_subtype":x["subtype"],"group":f"{s}_{c}_stage3_{seq:06d}","source":"stage3"})
+    except (Stop,ValueError,KeyError,TypeError) as e:
+        print("Pausa:",e,flush=True); report(); return 1
+    accepted=report()
+    out=root/"dataset_stage3"; out.mkdir(parents=True,exist_ok=True)
+    for s in TARGET:
+        rows=[r for c in CLASSES for i in range(len(SUB[c])) for r in accepted[s,c,i]]
+        assert len(rows)==TARGET[s]*len(CLASSES)
+        random.Random(42).shuffle(rows)
+        f=out/(s+".jsonl"); tmp=f.with_suffix(".tmp")
+        tmp.write_text("".join(compact(r)+"\n" for r in rows),encoding="utf-8"); tmp.replace(f)
+    load_data(out,TARGET)
+    save(out/"manifest.json",{"targets":TARGET,"taxonomy":SUB,"note":"Auditoria cega por modelo; não é revisão humana. Quotas de subtipo exatas; sem garantia de independência semântica."})
+    print("PRONTO:",out,flush=True)
+    return 0
+if __name__=="__main__":
+    raise SystemExit(main())
