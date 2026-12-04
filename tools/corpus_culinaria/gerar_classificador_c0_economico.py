@@ -109,6 +109,14 @@ def generation(runner,split,c,seq,n,styles,avoid):
     themes=TOPICS_I if c=="I" else TOPICS_J if c=="J" else THEMES
     theme=themes[(seq+{"train":0,"validation":3,"test":7}[split])%len(themes)]
     constraints={"B":"Só número de pessoas, dobro ou metade.","C":"Ingrediente e quantidade disponível explícitos.","K":"Dúvida genuína ou múltiplas intenções; não pedido claro não suportado.","J":"Pedido culinário fora das funções atuais; varia entre conservação, nutrição, utensílios e criação."}
+    # Converter défices acumulados em metas para este pedido, nunca pedir
+    # centenas de exemplos de cada estilo num lote de 60.
+    weights=styles if sum(styles.values()) else QUOTAS
+    total=sum(weights.values())
+    quotas={e:n*v//total for e,v in weights.items()}
+    for e in sorted(weights,key=lambda e:(n*weights[e]%total,weights[e]),reverse=True)[:n-sum(quotas.values())]:
+        quotas[e]+=1
+    styles=quotas
     payload={"split":split,"class":c,"seq":seq,"n":n,"styles":styles,"theme":theme}
     prompt=(f"Escreve {n} perguntas originais PT-PT para uma receita selecionada, sem histórico. "
             f"TODAS com a intenção: {spec[c]} {constraints.get(c,'')} Tema: {theme}. "
@@ -185,6 +193,11 @@ def main():
     a=p.parse_args()
     if not 10<=a.batch_size<=100 or not 10<=a.audit_size<=100 or a.max_new_calls<0: p.error("Limites inválidos")
     root=Path(a.dir); work=root/"economico_v4"; work.mkdir(parents=True,exist_ok=True)
+    config={"version":VERSION,"model":a.model,"audit_model":a.audit_model or a.model,"reasoning":a.reasoning,"audit_reasoning":a.audit_reasoning}
+    cfg=work/"config.json"
+    if cfg.exists() and read(cfg)!=config:
+        p.error("Modelo ou raciocínio alterado; preserva a execução anterior ou usa outro --dir.")
+    if not cfg.exists(): save(cfg,config)
     runner=Runner(a,work/"calls")
     targets=TARGETS if a.full else {"train":20}
     candidates,votes=legacy_pool(root,a)
