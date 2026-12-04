@@ -51,6 +51,11 @@ def audit(runner,questions):
     prompt=("Auditoria CEGA. Classifica as perguntas PT-PT sem ver a intenção de geração. "+RULES+
         "\nSubtipos por classe, numerados a partir de zero: "+compact(SUB)+
         "\nEscolhe label A-K e subtype (índice da classe escolhida). certain=true apenas se a intenção e o subtipo forem claros. "
+        "Em A, dá prioridade ao subtipo 4 quando a quantidade é pedida especificamente para um componente nomeado (recheio, cobertura, massa, molho, etc.), mesmo que seja um só ingrediente. "
+        "Exemplo: 'Que quantidade de açúcar leva a cobertura?' é A4; 'Quanto açúcar leva a receita?' é A0. "
+        "Uma pergunta sobre a lista completa dos ingredientes da receita é A1; presença sem quantidade é A2; vários ingredientes identificados sem componente específico é A3. "
+        "Em B, dobro/metade têm prioridade; depois número de convidados com contexto adicional; nos restantes, distingue algarismos de números por extenso. "
+        "Em C, dá prioridade a valores fracionários ou decimais; depois números por extenso; nos restantes, distingue unidades, massa e volume. "
         "natural=true apenas se a pergunta soar plausível em PT-PT; lapsos ortográficos naturais são aceitáveis. "
         "Se nenhum subtipo encaixar, usa -1 e certain=false. Estilo: curta (2-5 palavras), direta, coloquial, implicita, erro, complexa. "
         "Não resolvas perguntas. IDs exatos. "+compact([{"id":i,"q":q} for i,q in enumerate(questions)]))
@@ -66,6 +71,19 @@ def audit(runner,questions):
             if type(d["certain"]) is not bool or type(d["natural"]) is not bool: raise ValueError("Flags inválidas")
     return runner.call("audit",payload,prompt,schema,validate)["decisions"]
 
+def valid_generated(items,c):
+    # Quotas pedidas são uma meta de geração. Só as quotas do dataset
+    # aceite são obrigatórias. Nunca descartar o lote inteiro por desvios.
+    valid=[]
+    if not isinstance(items,list):
+        return valid
+    for x in items:
+        if not isinstance(x,dict): continue
+        i=x.get("subtype"); q=x.get("question")
+        if type(i) is int and 0<=i<len(SUB[c]) and good_question(q):
+            valid.append({"subtype":i,"question":q})
+    return valid
+
 def generate(runner,s,c,seq,requests,avoid):
     n=sum(requests.values())
     payload={"stage":3,"split":s,"class":c,"seq":seq,"requests":requests,"avoid":avoid}
@@ -79,10 +97,17 @@ def generate(runner,s,c,seq,requests,avoid):
         "\nDevolve questions com subtype e question. Não escrevas respostas.")
     schema=schema_array("questions",{"subtype":{"type":"integer"},"question":{"type":"string"}},["subtype","question"],n)
     def validate(r):
-        qs=r["questions"]
-        if Counter(str(x["subtype"]) for x in qs)!=requests or any(not good_question(x["question"]) for x in qs):
-            raise ValueError("Quotas ou perguntas inválidas")
-    return runner.call("gen",payload,prompt,schema,validate)["questions"]
+        if not isinstance(r,dict) or not isinstance(r.get("questions"),list):
+            raise ValueError("Resposta de geração sem lista de perguntas")
+        # Guardar também os lotes parciais para permitir retoma sem novo custo.
+    raw=runner.call("gen",payload,prompt,schema,validate)["questions"]
+    qs=valid_generated(raw,c)
+    actual=Counter(str(x["subtype"]) for x in qs)
+    if actual!=requests or len(raw)!=len(qs):
+        print("AVISO: distribuição do lote diferente da pedida.",
+              "válidas",len(qs),"/",len(raw),"recebidas",dict(actual),
+              "— serão auditadas e as quotas finais mantêm-se.",flush=True)
+    return qs
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
@@ -120,7 +145,7 @@ def main():
     for f in sorted(runner.folder.glob("gen_*.json")):
         rec=read(f); pl=rec["payload"]; s,c,seq=pl["split"],pl["class"],pl["seq"]
         seqs[s,c]=max(seqs[s,c],seq+1)
-        for x in rec["result"]["questions"]:
+        for x in valid_generated(rec["result"]["questions"],c):
             candidates.append({"question":x["question"],"label":c,"split":s,"requested_subtype":x["subtype"],"group":f"{s}_{c}_stage3_{seq:06d}","source":"stage3"})
     for f in sorted(runner.folder.glob("audit_*.json")):
         rec=read(f); qs=rec["payload"]["questions"]
