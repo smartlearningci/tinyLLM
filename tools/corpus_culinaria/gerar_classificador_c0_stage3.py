@@ -115,12 +115,26 @@ def generate(runner,s,c,seq,requests,avoid):
               "— serão auditadas e as quotas finais mantêm-se.",flush=True)
     return qs
 
+class RetryableTimeout(Exception):
+    pass
+
 class ParallelRunner:
     def __init__(self,a,folder):
         self.a=a; self.folder=folder; self.calls=0
         self.lock=threading.Lock(); self.stopped=threading.Event()
         folder.mkdir(parents=True,exist_ok=True)
     def call(self,kind,payload,prompt,schema,validate):
+        for retry in range(self.a.attempts):
+            try:
+                return self.call_once(kind,payload,prompt,schema,validate)
+            except RetryableTimeout:
+                if retry+1>=self.a.attempts:
+                    raise RetryableTimeout(f"Timeout após {self.a.attempts} tentativas")
+                delay=min(60,10*(2**retry))
+                print(f"Timeout {kind}: nova tentativa {retry+2}/{self.a.attempts} após {delay}s.",flush=True)
+                if self.stopped.wait(delay):
+                    raise Stop("Execução em pausa.")
+    def call_once(self,kind,payload,prompt,schema,validate):
         model=(self.a.audit_model or self.a.model) if kind=="audit" else self.a.model
         effort=self.a.audit_reasoning if kind=="audit" else self.a.reasoning
         ident=digest([VERSION,kind,model,effort,payload,prompt,schema])
@@ -158,12 +172,15 @@ class ParallelRunner:
             sp.write_text(compact(schema),encoding="utf-8")
             cmd=[self.a.codex,"--ask-for-approval","never","-c","model_reasoning_effort="+effort,"exec","--sandbox","read-only","--skip-git-repo-check","--output-schema",str(sp),"--json","-o",str(op),"--model",model,"-"]
             try:
-                res=subprocess.run(cmd,input=prompt,text=True,capture_output=True,timeout=600,cwd=d)
+                res=subprocess.run(cmd,input=prompt,text=True,capture_output=True,timeout=self.a.timeout,cwd=d)
             except subprocess.TimeoutExpired as e:
                 raw=e.stdout or ""
                 if isinstance(raw,bytes): raw=raw.decode(errors="replace")
                 Path(str(prefix)+".events.jsonl").write_text(raw,encoding="utf-8")
-                raise Stop("Timeout Codex; retomar sem perder chamadas concluídas.")
+                if any(k in raw.casefold() for k in QUOTA_ERRORS):
+                    self.stopped.set()
+                    raise Stop("Plafond Codex atingido.")
+                raise RetryableTimeout("Timeout Codex")
             Path(str(prefix)+".events.jsonl").write_text(res.stdout,encoding="utf-8")
             Path(str(prefix)+".stderr.txt").write_text(res.stderr,encoding="utf-8")
             if any(k in (res.stdout+res.stderr).casefold() for k in QUOTA_ERRORS):
@@ -188,9 +205,12 @@ def main():
     p.add_argument("--max-new-calls",type=int,default=20)
     p.add_argument("--codex",default="codex")
     p.add_argument("--workers",type=int,default=8)
+    p.add_argument("--timeout",type=int,default=1200,help="Segundos por tentativa Codex")
+    p.add_argument("--attempts",type=int,default=3,help="Total de tentativas por chamada")
 
     a=p.parse_args()
     if not 10<=a.batch_size<=100 or not 10<=a.audit_size<=100 or a.max_new_calls<0: p.error("Limites inválidos")
+    if a.timeout<60 or not 1<=a.attempts<=5: p.error("Timeout ou tentativas inválidos")
     if not 1<=a.workers<=32: p.error("--workers deve estar entre 1 e 32")
     root=Path(a.dir); work=root/"stage3_quality_v1"; work.mkdir(parents=True,exist_ok=True)
     lockfile=(work/"coordinator.lock").open("a")
@@ -280,6 +300,7 @@ def main():
             if not f.exists(): save(f,job)
             files.append(f)
         error=None
+        timed_out=[]
         with ThreadPoolExecutor(max_workers=a.workers) as pool:
             futures=[pool.submit(run_job,job) for job in jobs]
             try:
@@ -289,6 +310,10 @@ def main():
                         result=future.result()
                         apply(job,result)
                         f.unlink(missing_ok=True)
+                    except RetryableTimeout as e:
+                        # Não parar os outros workers; manter o plano para retoma.
+                        timed_out.append(job)
+                        print("LOTE PENDENTE:",job["kind"],str(e),flush=True)
                     except Exception as e:
                         runner.stopped.set()
                         if error is None: error=e
@@ -298,24 +323,33 @@ def main():
                 print("Interrupção: a guardar as chamadas em curso; planos mantidos.",flush=True)
                 raise
         if error is not None: raise error
+        return timed_out
     try:
         # Planos não concluídos de uma execução anterior têm prioridade.
         pending_plans=[read(f) for f in sorted(plans.glob("*.json"))]
+        deferred=[]
         for offset in range(0,len(pending_plans),a.workers):
-            execute_wave(pending_plans[offset:offset+a.workers])
+            deferred.extend(execute_wave(pending_plans[offset:offset+a.workers]))
         while True:
             accepted,seen,_=collect()
             pending=[]; local=set()
+            # Não recriar lotes que esgotaram as tentativas nesta execução.
+            blocked_questions={key(q) for job in deferred if job["kind"]=="audit" for q in job["questions"]}
+            blocked_classes={(job["split"],job["class"]) for job in deferred if job["kind"]=="gen"}
             for r in candidates:
                 q=r["question"]; k=key(q)
-                if q not in votes and k not in seen and k not in local:
+                if q not in votes and k not in seen and k not in local and k not in blocked_questions:
                     pending.append(q); local.add(k)
                 if len(pending)>=a.audit_size*a.workers: break
             if pending:
                 jobs=[{"kind":"audit","questions":pending[i:i+a.audit_size]} for i in range(0,len(pending),a.audit_size)]
             else:
                 missing=[(s,c) for s in TARGET for c in "AJKIFBCDEGH" if any(len(accepted[s,c,i])<quota(s,c) for i in range(len(SUB[c])))]
-                if not missing: break
+                if not missing:
+                    if deferred: raise Stop("Restam lotes com timeout; retoma para tentar novamente.")
+                    break
+                missing=[sc for sc in missing if sc not in blocked_classes]
+                if not missing: raise Stop("Restam classes com lotes pendentes; retoma para tentar novamente.")
                 # Uma geração por classe em cada vaga; não pedir o mesmo
                 # défice a vários workers. Manter a ordem das partições.
                 phase=missing[0][0]
@@ -340,7 +374,7 @@ def main():
                 if remaining<=0: raise Stop("Limite local de chamadas atingido.")
                 jobs=jobs[:remaining]
             print("Vaga:",len(jobs),"workers ativos; tipo:",jobs[0]["kind"],flush=True)
-            execute_wave(jobs)
+            deferred.extend(execute_wave(jobs))
             accepted,_,_=collect()
             print("Progresso aceite:",sum(map(len,accepted.values())),"/",sum(TARGET.values())*len(CLASSES),flush=True)
     except (Stop,ValueError,KeyError,TypeError,OSError,KeyboardInterrupt) as e:
