@@ -40,7 +40,7 @@ FACTORS={
 0:["Pretendo apenas metade da dose","Recalcula para meia receita","Quero reduzir as doses em cinquenta por cento"]},
 "test":{
 2:["Faz uma dose dupla","Quero o dobro de cada ingrediente","Calcula o equivalente a duas receitas completas","Passa tudo para o dobro"],
-0:["Só quero fazer metade do que está previsto","Calcula a meia dose","Queria ficar com cinquenta por cento das quantidades","Faz apenas uma das duas metades da receita"]}
+0:["Só quero fazer metade do que está previsto","Calcula a meia dose","Queria ficar com cinquenta por cento das quantidades","Prepara uma só metade da receita"]}
 }
 MODIFIERS={
 "train":["."," por favor."," para o jantar."," e ajusta os ingredientes."," sff."],
@@ -49,8 +49,8 @@ MODIFIERS={
 }
 C_TEMPLATES={
 "train":[
-"Só tenho {a}. Chega?","Tenho {a}. Quanto falta?","Chegam {a}?",
-"Restam-me {a}. São suficientes?","Com {a} consigo fazer a receita?",
+"Só tenho {a}. Chega?","Tenho {a}. Quanto falta?","É suficiente ter {a}?",
+"Ainda tenho {a}. É suficiente?","Com {a} consigo fazer a receita?",
 "Tenho apenas {a}. Preciso de mais?","Dá para esta receita com {a}?",
 "Encontrei {a} na despensa. É suficiente?","Só há {a} em casa. Chega?",
 "A quantidade que tenho é {a}. Quanto falta para a receita?"],
@@ -58,7 +58,7 @@ C_TEMPLATES={
 "Consigo fazer o prato usando apenas {a}?","O que tenho disponível é {a}; preciso de comprar mais?",
 "Será que me basta ter {a}?","Tendo {a}, que quantidade ainda me falta?"],
 "test":[
-"Para esta receita, é suficiente dispor de {a}?","Só me sobraram {a}; chega para o que é pedido?",
+"Para esta receita, é suficiente dispor de {a}?","Só disponho de {a}; chega para o que é pedido?",
 "Se eu tiver {a}, ainda preciso de mais?","Na cozinha tenho {a}; quanto falta para completar?",
 "Posso contar com {a} ou é preciso mais?","O meu stock é de {a}. É suficiente?"]
 }
