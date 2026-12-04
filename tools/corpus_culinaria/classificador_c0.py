@@ -30,11 +30,11 @@ def label_ids(tok):
         raise ValueError("Identificadores não distintos ou especiais")
     return ids
 
-def load_data(root):
+def load_data(root, targets=None):
     seen=set()
     groups={}
     data={}
-    for split,minimum in TARGETS.items():
+    for split,minimum in (targets or TARGETS).items():
         rows=[]
         counts=dict.fromkeys(CLASSES,0)
         with (Path(root)/(split+".jsonl")).open(encoding="utf-8") as f:
@@ -63,7 +63,10 @@ def main():
     p.add_argument("--check-only",action="store_true")
     p.add_argument("--epochs",type=int,default=3)
     p.add_argument("--batch",type=int,default=16)
+    p.add_argument("--pilot",action="store_true",help="Microtreino: 20/5/5 exemplos por classe")
+    p.add_argument("--lr",type=float,default=2e-5)
     a=p.parse_args()
+    if a.epochs<1 or a.batch<1 or a.lr<=0: p.error("Parâmetros inválidos")
     from transformers import AutoTokenizer
     tok=AutoTokenizer.from_pretrained(a.model)
     labels=label_ids(tok)
@@ -79,7 +82,7 @@ def main():
     import random
     random.seed(42)
     torch.manual_seed(42)
-    data=load_data(a.data)
+    data=load_data(a.data,{"train":20,"validation":5,"test":5} if a.pilot else None)
     dev=torch.device("cuda" if torch.cuda.is_available() else "cpu")
     model=AutoModelForCausalLM.from_pretrained(a.model).to(dev)
     model.config.use_cache=False
@@ -125,7 +128,9 @@ def main():
     out=Path(a.output)
     if out.resolve()==Path(a.model).resolve() or out.exists():
         raise ValueError("Usa um diretório de saída novo; não sobrescrever checkpoint")
-    opt=torch.optim.AdamW(model.parameters(),lr=2e-5)
+    opt=torch.optim.AdamW(model.parameters(),lr=a.lr)
+    baseline=evaluate(data["validation"])
+    print("BASELINE validation",json.dumps(baseline),flush=True)
     best=-1
     out.mkdir(parents=True)
     for epoch in range(a.epochs):
@@ -148,6 +153,9 @@ def main():
             tok.save_pretrained(out/"best")
     model=AutoModelForCausalLM.from_pretrained(out/"best").to(dev)
     report=evaluate(data["test"])
+    report["baseline_validation"]=baseline
+    report["best_validation_macro_f1"]=best
+    report["pilot"]=a.pilot
     (out/"report.json").write_text(json.dumps(report,indent=2))
     print("TEST",json.dumps(report))
 if __name__=="__main__":
