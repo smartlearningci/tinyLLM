@@ -64,6 +64,14 @@ def taxonomy(source):
 def param_signature(label,text):
     if not isinstance(text,str):return None
     t=' '.join(text.split())
+    # Normalizar exclusivamente o envelope textual da resposta do auditor.
+    # Não alterar números, unidades, ingredientes ou intenções.
+    # O contrato de saída do Tiny LLM e as ferramentas continuam estritos.
+    if label=='B' and t.startswith('Ajustar a: ') and not t.startswith('Ajustar a: Tenho '):
+        t='Ajustar a: Tenho '+t.removeprefix('Ajustar a: ')
+    if ((label=='C' and t.startswith('Tenho ')) or
+        (label=='B' and t.startswith('Ajustar a: Tenho '))) and not t.endswith('.'):
+        t+='.'
     if label=='C' or (label=='B' and t.startswith('Ajustar a: ')):
         d=parse_disponivel(t.removeprefix('Ajustar a: ') if label=='B' else t)
         if d is None or (label=='B' and d['value']<=0):return None
