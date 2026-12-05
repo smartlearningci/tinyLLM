@@ -1,0 +1,18 @@
+{
+  "status": "PLANNED",
+  "source_sha256": "51a7ac78f23a56133dd384330fba5ef84debf24ff2a3a2a1d0a7343682c23437",
+  "old_questions_to_review": 2005,
+  "new_unique_questions_to_review": 3905,
+  "unique_audit_queue": 5910,
+  "initial_training_quarantine": 46,
+  "targets": {
+    "train": 1000,
+    "validation": 100,
+    "test": 200
+  },
+  "classification_targets": {
+    "train": 500,
+    "validation": 50,
+    "test": 100
+  }
+}

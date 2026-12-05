@@ -1,0 +1,77 @@
+{
+  "targets": {
+    "train": 1000,
+    "validation": 100,
+    "test": 200
+  },
+  "oversample": 1.15,
+  "counts": {
+    "test": {
+      "extract_B_pool": 230,
+      "extract_C_pool": 230,
+      "answer_A": 230,
+      "answer_B_pool": 230,
+      "answer_C_pool": 230,
+      "B_subtypes": {
+        "pessoas_extenso": 34,
+        "ingrediente": 46,
+        "dobro": 23,
+        "fator": 46,
+        "pessoas_algarismos": 58,
+        "metade": 23
+      },
+      "C_subtypes": {
+        "massa": 58,
+        "fracao_decimal": 34,
+        "volume": 46,
+        "unidades": 58,
+        "extenso": 34
+      }
+    },
+    "validation": {
+      "extract_B_pool": 115,
+      "extract_C_pool": 115,
+      "answer_A": 115,
+      "answer_B_pool": 115,
+      "answer_C_pool": 115,
+      "B_subtypes": {
+        "ingrediente": 23,
+        "pessoas_extenso": 17,
+        "pessoas_algarismos": 29,
+        "fator": 23,
+        "metade": 11,
+        "dobro": 12
+      },
+      "C_subtypes": {
+        "fracao_decimal": 17,
+        "volume": 23,
+        "unidades": 29,
+        "extenso": 17,
+        "massa": 29
+      }
+    },
+    "train": {
+      "extract_B_pool": 1150,
+      "extract_C_pool": 1150,
+      "answer_A": 1150,
+      "answer_B_pool": 1150,
+      "answer_C_pool": 1150,
+      "B_subtypes": {
+        "dobro": 115,
+        "pessoas_algarismos": 288,
+        "pessoas_extenso": 172,
+        "fator": 230,
+        "ingrediente": 230,
+        "metade": 115
+      },
+      "C_subtypes": {
+        "unidades": 288,
+        "massa": 288,
+        "volume": 230,
+        "fracao_decimal": 172,
+        "extenso": 172
+      }
+    }
+  },
+  "note": "Candidatos sintéticos não aprovados; nenhuma receita real usada para treino."
+}

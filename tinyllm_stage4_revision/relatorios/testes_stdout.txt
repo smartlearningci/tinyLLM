@@ -1,0 +1,3 @@
+train 10500 {'classify': 5500, 'answer_C': 1000, 'extract_B': 1000, 'answer_B': 1000, 'extract_C': 1000, 'answer_A': 1000}
+validation 1050 {'classify': 550, 'extract_C': 100, 'answer_A': 100, 'extract_B': 100, 'answer_C': 100, 'answer_B': 100}
+test 2100 {'extract_B': 200, 'classify': 1100, 'answer_B': 200, 'answer_A': 200, 'answer_C': 200, 'extract_C': 200}

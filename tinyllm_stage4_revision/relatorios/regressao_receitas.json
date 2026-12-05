@@ -1,0 +1,37 @@
+{
+  "db": "culinaria_c1_revista_v2.sqlite",
+  "counts": {
+    "tests": 8696,
+    "same": 7739,
+    "changed": 957
+  },
+  "examples": [
+    {
+      "title": "Abóbora recheada no forno",
+      "parameter": "Metade da receita",
+      "old": "75 g tomate\n0,5 colher de sobremesa sal\nmanjericão fresco quanto baste\n25 g queijo Mozzarella ralado\n0,5 colher de chá orégão seco\n0,25 colher de chá cominhos\n0,5 colher de chá pimentão doce fumado\n1 colheres de chá pimentão doce Pingo Doce\n100 g lentilhas castanhas cozidas\n0,5 unidade abóbora manteiga\n50 g cogumelos Pleurotus\n0,5 unidade cenoura ralada\n30 g pimento verde\n1 dentes de alho\n0,5 unidade cebola\npimenta preta de moinho Pingo Doce quanto baste\n1,5 colheres de sopa azeite virgem extra Pingo Doce",
+      "new": "75 g tomate\n0,5 colher de sobremesa sal\nmanjericão fresco quanto baste\n25 g queijo Mozzarella ralado\n0,5 colher de chá orégão seco\n0,25 colher de chá cominhos\n0,5 colher de chá pimentão doce fumado\n1 colheres de chá pimentão doce Pingo Doce\n100 g lentilhas castanhas cozidas\n0,5 unidade abóbora manteiga\n50 g cogumelos Pleurotus\n0,5 unidade cenoura ralada\n30 g pimento verde\n1 dente de alho\n0,5 unidade cebola\npimenta preta de moinho Pingo Doce quanto baste\n1,5 colheres de sopa azeite virgem extra Pingo Doce"
+    },
+    {
+      "title": "Açorda com coentros e ovo",
+      "parameter": "Metade da receita",
+      "old": "100 g sobras de carcaça (papos-secos) ou de pão de mistura\n75 ml água\n1 dentes de alho\n1 colheres de sopa de azeite\n40 g tomate maduro\n0,25 colher de café sal\npimenta quanto baste\n1 colheres de sopa coentros picados\n1 unidades gemas de ovo M",
+      "new": "100 g sobras de carcaça (papos-secos) ou de pão de mistura\n75 ml água\n1 dente de alho\n1 colheres de sopa de azeite\n40 g tomate maduro\n0,25 colher de café sal\npimenta quanto baste\n1 colheres de sopa coentros picados\n1 unidades gemas de ovo M"
+    },
+    {
+      "title": "Alcachofra grelhada com molho de iogurte",
+      "parameter": "Metade da receita",
+      "old": "0,5 lata alcachofras em conserva\n1 colheres de sopa azeite virgem extra Pingo Doce\nalho em pó quanto baste\norégão seco quanto baste\n1 colheres de chá sal\npimenta quanto baste\n125 g iogurte grego 0% natural Pingo Doce\n0,5 dente de alho\nhortelã quanto baste\n0,5 unidade limão (sumo e raspa)",
+      "new": "0,5 lata alcachofras em conserva\n1 colheres de sopa azeite virgem extra Pingo Doce\nalho em pó quanto baste\norégão seco quanto baste\n1 colheres de chá sal\npimenta quanto baste\n125 g iogurte grego 0% natural Pingo Doce\n0,5 dentes de alho\nhortelã quanto baste\n0,5 unidade limão (sumo e raspa)"
+    }
+  ],
+  "note": "Regressão contra ferramenta anterior em toda a base revista V2. Casos iguais não provam correção independente; diferenças verificadas por linhas, quantidade racional e aliases; dados reais não usados no treino.",
+  "comparison_details": {
+    "tests": 8696,
+    "same": 7739,
+    "changed": 957,
+    "format_only": 955,
+    "newly_scaled": 2
+  },
+  "unverified_cases": []
+}

@@ -1,0 +1,606 @@
+{
+  "method": "TF-IDF char 3–5; sublinear_tf; cosseno; treino contra todos os candidatos de validação/teste; máximo por pergunta de treino",
+  "n_train_questions": 8476,
+  "n_holdout_questions": 2579,
+  "threshold_report": 0.85,
+  "matches": [
+    {
+      "question": "Que faço mesmo no final?",
+      "source": "stage3",
+      "label": "E",
+      "subtype": "0",
+      "score": 0.9847672581672668,
+      "holdout": {
+        "question": "O que faço mesmo no final?",
+        "source": "stage3",
+        "label": "E",
+        "subtype": "0"
+      }
+    },
+    {
+      "question": "Esta receita chega para nove pessoas?",
+      "source": "stage3",
+      "label": "B",
+      "subtype": "1",
+      "score": 0.9692458510398865,
+      "holdout": {
+        "question": "A receita chega para nove pessoas?",
+        "source": "stage3",
+        "label": "B",
+        "subtype": "1"
+      }
+    },
+    {
+      "question": "Nesta marinada, que substituto serve para o molho de soja?",
+      "source": "stage3",
+      "label": "D",
+      "subtype": "4",
+      "score": 0.9573878049850464,
+      "holdout": {
+        "question": "Para a marinada, que substituto serve para o molho de soja?",
+        "source": "stage3",
+        "label": "D",
+        "subtype": "4"
+      }
+    },
+    {
+      "question": "Quanto tempo salteio os cogumelos?",
+      "source": "stage3",
+      "label": "G",
+      "subtype": "1",
+      "score": 0.9526494741439819,
+      "holdout": {
+        "question": "Por quanto tempo salteio os cogumelos?",
+        "source": "stage3",
+        "label": "G",
+        "subtype": "1"
+      }
+    },
+    {
+      "question": "Quanto tempo deixo a sopa a ferver?",
+      "source": "stage3",
+      "label": "G",
+      "subtype": "1",
+      "score": 0.9511911273002625,
+      "holdout": {
+        "question": "Por quanto tempo deixo a sopa a ferver?",
+        "source": "stage3",
+        "label": "G",
+        "subtype": "1"
+      }
+    },
+    {
+      "question": "Tem muita gordura saturada?",
+      "source": "stage3",
+      "label": "J",
+      "subtype": "2",
+      "score": 0.9498521685600281,
+      "holdout": {
+        "question": "Isto tem muita gordura saturada?",
+        "source": "stage3",
+        "label": "J",
+        "subtype": "2"
+      }
+    },
+    {
+      "question": "Quanto tempo demora a etapa de preparar e temperar o peixe?",
+      "source": "stage3",
+      "label": "G",
+      "subtype": "4",
+      "score": 0.9454923868179321,
+      "holdout": {
+        "question": "Quanto demora a etapa de preparar e temperar o peixe?",
+        "source": "stage3",
+        "label": "G",
+        "subtype": "4"
+      }
+    },
+    {
+      "question": "Como passo fotografias do telemóvel para o computador?",
+      "source": "stage3",
+      "label": "I",
+      "subtype": "0",
+      "score": 0.9320781826972961,
+      "holdout": {
+        "question": "Como passo as fotografias do telemóvel para o computador?",
+        "source": "stage3",
+        "label": "I",
+        "subtype": "0"
+      }
+    },
+    {
+      "question": "Quanto demora a limpar as lulas?",
+      "source": "stage3",
+      "label": "G",
+      "subtype": "3",
+      "score": 0.9239401817321777,
+      "holdout": {
+        "question": "Quanto tempo demora a limpar as lulas?",
+        "source": "stage3",
+        "label": "G",
+        "subtype": "3"
+      }
+    },
+    {
+      "question": "Ficou puré de batata; que prato novo posso fazer com ele?",
+      "source": "stage3",
+      "label": "J",
+      "subtype": "9",
+      "score": 0.9171717166900635,
+      "holdout": {
+        "question": "Sobrou puré de batata; que prato novo posso fazer com ele?",
+        "source": "stage3",
+        "label": "J",
+        "subtype": "9"
+      }
+    },
+    {
+      "question": "Como aparo os talos dos espargos?",
+      "source": "stage3",
+      "label": "F",
+      "subtype": "0",
+      "score": 0.9146696329116821,
+      "holdout": {
+        "question": "Como aparo os talos duros dos espargos?",
+        "source": "stage3",
+        "label": "F",
+        "subtype": "0"
+      }
+    },
+    {
+      "question": "Quanto levo a picar as ervas todas?",
+      "source": "stage3",
+      "label": "G",
+      "subtype": "3",
+      "score": 0.9113448858261108,
+      "holdout": {
+        "question": "Quanto tempo levo a picar as ervas todas?",
+        "source": "stage3",
+        "label": "G",
+        "subtype": "3"
+      }
+    },
+    {
+      "question": "Como faço um refogado de alho sem queimar o alho?",
+      "source": "stage3",
+      "label": "F",
+      "subtype": "2",
+      "score": 0.9098886251449585,
+      "holdout": {
+        "question": "Como faço um refogado sem queimar o alho?",
+        "source": "stage3",
+        "label": "F",
+        "subtype": "2"
+      }
+    },
+    {
+      "question": "Posso preparar o arroz no micro-ondas?",
+      "source": "stage3",
+      "label": "J",
+      "subtype": "5",
+      "score": 0.9027891159057617,
+      "holdout": {
+        "question": "Consigo preparar o arroz no micro-ondas?",
+        "source": "stage3",
+        "label": "J",
+        "subtype": "5"
+      }
+    },
+    {
+      "question": "Quanto deixo a massa a levedar?",
+      "source": "stage3",
+      "label": "G",
+      "subtype": "2",
+      "score": 0.902217447757721,
+      "holdout": {
+        "question": "Quanto tempo deixo a massa a levedar?",
+        "source": "stage3",
+        "label": "G",
+        "subtype": "2"
+      }
+    },
+    {
+      "question": "Quanto tempo deixo a massa levedar?",
+      "source": "stage3",
+      "label": "G",
+      "subtype": "2",
+      "score": 0.9018716216087341,
+      "holdout": {
+        "question": "Quanto tempo deixo a massa a levedar?",
+        "source": "stage3",
+        "label": "G",
+        "subtype": "2"
+      }
+    },
+    {
+      "question": "E essa quantidade dá?",
+      "source": "stage3",
+      "label": "K",
+      "subtype": "0",
+      "score": 0.8980720639228821,
+      "holdout": {
+        "question": "Essa quantidade dá?",
+        "source": "stage3",
+        "label": "K",
+        "subtype": "0"
+      }
+    },
+    {
+      "question": "Com esta receita, quantos frascos de compota consigo encher?",
+      "source": "stage3",
+      "label": "J",
+      "subtype": "6",
+      "score": 0.8979982137680054,
+      "holdout": {
+        "question": "Quantos frascos de compota consigo encher?",
+        "source": "stage3",
+        "label": "J",
+        "subtype": "6"
+      }
+    },
+    {
+      "question": "Quanto demora a cortar o alho-francês em rodelas?",
+      "source": "stage3",
+      "label": "G",
+      "subtype": "3",
+      "score": 0.8958650827407837,
+      "holdout": {
+        "question": "Cortar o alho-francês em rodelas?",
+        "source": "stage3",
+        "label": "F",
+        "subtype": "0"
+      }
+    },
+    {
+      "question": "A que temperatura se faz a têmpera do chocolate branco?",
+      "source": "stage3",
+      "label": "H",
+      "subtype": "4",
+      "score": 0.8946304321289062,
+      "holdout": {
+        "question": "A que temperatura se faz a têmpera do chocolate?",
+        "source": "stage3",
+        "label": "H",
+        "subtype": "4"
+      }
+    },
+    {
+      "question": "Sobrou frango assado; que prato novo posso fazer?",
+      "source": "stage3",
+      "label": "J",
+      "subtype": "9",
+      "score": 0.8932452201843262,
+      "holdout": {
+        "question": "Sobrou frango assado; que prato novo posso fazer com ele?",
+        "source": "stage3",
+        "label": "J",
+        "subtype": "9"
+      }
+    },
+    {
+      "question": "A que temperatura faço a redução do vinho?",
+      "source": "stage3",
+      "label": "H",
+      "subtype": "4",
+      "score": 0.8874220848083496,
+      "holdout": {
+        "question": "A que temperatura faço a redução de vinho?",
+        "source": "stage3",
+        "label": "H",
+        "subtype": "4"
+      }
+    },
+    {
+      "question": "Qual é a última coisa a fazer antes de servir?",
+      "source": "stage3",
+      "label": "E",
+      "subtype": "0",
+      "score": 0.8872026205062866,
+      "holdout": {
+        "question": "Qual é a última coisa antes de servir?",
+        "source": "stage3",
+        "label": "E",
+        "subtype": "0"
+      }
+    },
+    {
+      "question": "Que tipo de faca é melhor para cortar a abóbora?",
+      "source": "stage3",
+      "label": "J",
+      "subtype": "3",
+      "score": 0.8819412589073181,
+      "holdout": {
+        "question": "Que faca é melhor para cortar a abóbora?",
+        "source": "stage3",
+        "label": "J",
+        "subtype": "3"
+      }
+    },
+    {
+      "question": "Quais são todos os ingredientes da receita?",
+      "source": "stage3",
+      "label": "A",
+      "subtype": "1",
+      "score": 0.8811724781990051,
+      "holdout": {
+        "question": "Quais são todos os ingredientes?",
+        "source": "stage3",
+        "label": "A",
+        "subtype": "1"
+      }
+    },
+    {
+      "question": "Quais são todos os ingredientes desta receita?",
+      "source": "stage3",
+      "label": "A",
+      "subtype": "1",
+      "score": 0.8722730875015259,
+      "holdout": {
+        "question": "Quais são todos os ingredientes?",
+        "source": "stage3",
+        "label": "A",
+        "subtype": "1"
+      }
+    },
+    {
+      "question": "Que valor nutricional tem uma porção de lasanha?",
+      "source": "stage3",
+      "label": "J",
+      "subtype": "2",
+      "score": 0.871429979801178,
+      "holdout": {
+        "question": "Que valor nutricional tem uma porção?",
+        "source": "stage3",
+        "label": "J",
+        "subtype": "2"
+      }
+    },
+    {
+      "question": "Podes dizer-me tudo o que leva?",
+      "source": "stage3",
+      "label": "A",
+      "subtype": "1",
+      "score": 0.8709138631820679,
+      "holdout": {
+        "question": "Podes dizer-me tudo o que a receita leva?",
+        "source": "stage3",
+        "label": "A",
+        "subtype": "1"
+      }
+    },
+    {
+      "question": "Quem ganhou o jogo ontem?",
+      "source": "stage3",
+      "label": "I",
+      "subtype": "4",
+      "score": 0.8701872825622559,
+      "holdout": {
+        "question": "Quem ganhou o jogo de ontem?",
+        "source": "stage3",
+        "label": "I",
+        "subtype": "4"
+      }
+    },
+    {
+      "question": "Qual é a primeira indicação da receita?",
+      "source": "stage3",
+      "label": "E",
+      "subtype": "0",
+      "score": 0.8689004182815552,
+      "holdout": {
+        "question": "Qual é a primeira indicação?",
+        "source": "stage3",
+        "label": "E",
+        "subtype": "0"
+      }
+    },
+    {
+      "question": "A reunião foi marcada para que sala?",
+      "source": "stage3",
+      "label": "I",
+      "subtype": "2",
+      "score": 0.8665137887001038,
+      "holdout": {
+        "question": "A reunião foi marcada para quando?",
+        "source": "stage3",
+        "label": "I",
+        "subtype": "2"
+      }
+    },
+    {
+      "question": "Achas que dá para fazer isto sem batedeira?",
+      "source": "stage3",
+      "label": "J",
+      "subtype": "3",
+      "score": 0.8654919266700745,
+      "holdout": {
+        "question": "Dá para fazer isto sem batedeira?",
+        "source": "stage3",
+        "label": "J",
+        "subtype": "3"
+      }
+    },
+    {
+      "question": "Quantos frascos de compota consigo encher com esta receita?",
+      "source": "stage3",
+      "label": "J",
+      "subtype": "6",
+      "score": 0.8638840913772583,
+      "holdout": {
+        "question": "Quantos frascos de compota consigo encher?",
+        "source": "stage3",
+        "label": "J",
+        "subtype": "6"
+      }
+    },
+    {
+      "question": "Quanto demora a receita toda?",
+      "source": "stage3",
+      "label": "G",
+      "subtype": "4",
+      "score": 0.8636806011199951,
+      "holdout": {
+        "question": "Quanto tempo demora a receita toda?",
+        "source": "stage3",
+        "label": "G",
+        "subtype": "4"
+      }
+    },
+    {
+      "question": "Graus para o forno?",
+      "source": "stage3",
+      "label": "H",
+      "subtype": "0",
+      "score": 0.8636748790740967,
+      "holdout": {
+        "question": "Quantos graus para o forno?",
+        "source": "stage3",
+        "label": "H",
+        "subtype": "0"
+      }
+    },
+    {
+      "question": "Faz-me a lista de compras para esta receita.",
+      "source": "stage3",
+      "label": "J",
+      "subtype": "4",
+      "score": 0.8621757626533508,
+      "holdout": {
+        "question": "Faz-me uma lista de compras para esta receita.",
+        "source": "stage3",
+        "label": "J",
+        "subtype": "4"
+      }
+    },
+    {
+      "question": "Que ingredientes aparecem na receita?",
+      "source": "stage3",
+      "label": "A",
+      "subtype": "1",
+      "score": 0.8607590198516846,
+      "holdout": {
+        "question": "Que ingredientes aparecem na receita inteira?",
+        "source": "stage3",
+        "label": "A",
+        "subtype": "1"
+      }
+    },
+    {
+      "question": "Posso grelhar o frango em vez de o assar?",
+      "source": "stage3",
+      "label": "J",
+      "subtype": "5",
+      "score": 0.8602526187896729,
+      "holdout": {
+        "question": "Dá para grelhar o frango em vez de o assar?",
+        "source": "stage3",
+        "label": "J",
+        "subtype": "5"
+      }
+    },
+    {
+      "question": "Quais são os ingredientes todos, sem faltar nenhum?",
+      "source": "stage3",
+      "label": "A",
+      "subtype": "1",
+      "score": 0.8561651110649109,
+      "holdout": {
+        "question": "Quais são os ingredientes, sem faltar nenhum?",
+        "source": "stage3",
+        "label": "A",
+        "subtype": "1"
+      }
+    },
+    {
+      "question": "Qual é a instrução do passo 3?",
+      "source": "stage3",
+      "label": "E",
+      "subtype": "1",
+      "score": 0.8560746312141418,
+      "holdout": {
+        "question": "Qual é a instrução do passo 8?",
+        "source": "stage3",
+        "label": "E",
+        "subtype": "1"
+      }
+    },
+    {
+      "question": "Qual é o último passo da receita?",
+      "source": "stage3",
+      "label": "E",
+      "subtype": "0",
+      "score": 0.8546088337898254,
+      "holdout": {
+        "question": "Qual é o último passo?",
+        "source": "stage3",
+        "label": "E",
+        "subtype": "0"
+      }
+    },
+    {
+      "question": "Quanto repousa a massa da pizza?",
+      "source": "stage3",
+      "label": "G",
+      "subtype": "2",
+      "score": 0.8529629111289978,
+      "holdout": {
+        "question": "Por quanto tempo repousa a massa da pizza?",
+        "source": "stage3",
+        "label": "G",
+        "subtype": "2"
+      }
+    },
+    {
+      "question": "O meu rato deixou de responder.",
+      "source": "stage3",
+      "label": "I",
+      "subtype": "0",
+      "score": 0.8519864082336426,
+      "holdout": {
+        "question": "O rato deixou de responder.",
+        "source": "stage3",
+        "label": "I",
+        "subtype": "0"
+      }
+    },
+    {
+      "question": "Os ovos devem estar à temperatura ambiente?",
+      "source": "stage3",
+      "label": "H",
+      "subtype": "2",
+      "score": 0.8515838384628296,
+      "holdout": {
+        "question": "Os ingredientes devem estar à temperatura ambiente?",
+        "source": "stage3",
+        "label": "H",
+        "subtype": "2"
+      }
+    },
+    {
+      "question": "Adapta a receita para 14 pessoas.",
+      "source": "extract_B",
+      "label": "B",
+      "subtype": "pessoas_algarismos",
+      "score": 0.8509559035301208,
+      "holdout": {
+        "question": "Adapta a receita a 14 pessoas.",
+        "source": "stage3",
+        "label": "B",
+        "subtype": "0"
+      }
+    },
+    {
+      "question": "O que acontece no passo 2?",
+      "source": "stage3",
+      "label": "E",
+      "subtype": "1",
+      "score": 0.8504006862640381,
+      "holdout": {
+        "question": "O que acontece no passo 1?",
+        "source": "stage3",
+        "label": "E",
+        "subtype": "1"
+      }
+    }
+  ]
+}
