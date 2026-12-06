@@ -19,16 +19,15 @@ NAME="$(basename "$SRC")"
 TARGET="$DEST/auditorias/$NAME"
 mkdir -p "$TARGET"
 cp "$SRC/config.json" "$TARGET/"
-for SPLIT in train validation test; do
-  if [[ -f "$SRC/propostas_$SPLIT.json" ]]; then
-    cp "$SRC/propostas_$SPLIT.json" "$TARGET/"
-  fi
-done
 git -C "$DEST" add -- "auditorias/$NAME/config.json"
 for SPLIT in train validation test; do
-  if [[ -f "$TARGET/propostas_$SPLIT.json" ]]; then
-    git -C "$DEST" add -- "auditorias/$NAME/propostas_$SPLIT.json"
-  fi
+  for PREFIX in propostas segunda_revisao resumo_segunda_revisao; do
+    FILE="${PREFIX}_${SPLIT}.json"
+    if [[ -f "$SRC/$FILE" ]]; then
+      cp "$SRC/$FILE" "$TARGET/"
+      git -C "$DEST" add -- "auditorias/$NAME/$FILE"
+    fi
+  done
 done
 if ! git -C "$DEST" diff --cached --quiet; then
   git -C "$DEST" commit -m "Atualizar relatório $NAME"
