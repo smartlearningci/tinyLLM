@@ -94,15 +94,47 @@ def main():
         if f.exists():
             validate(json.loads(f.read_text()),b); continue
         if a.limit and new>=a.limit: break
-        instruction=RULES+"\nDevolve uma decisão por ID. question deve ser o original exato exceto se reformular.\n"+json.dumps(b,ensure_ascii=False)
-        with tempfile.TemporaryDirectory() as d:
-            sp=Path(d)/"schema.json"; op=Path(d)/"result.json"
-            sp.write_text(json.dumps(schema))
-            cmd=["codex","--ask-for-approval","never","-c","model_reasoning_effort=low","exec","--sandbox","read-only","--skip-git-repo-check","--output-schema",str(sp),"--json","-o",str(op),"--model",a.model,"-"]
-            res=subprocess.run(cmd,input=instruction,text=True,capture_output=True,timeout=300)
-            if res.returncode or not op.exists():
-                print("Interrompido; progresso preservado",res.stderr[-1500:]); break
-            decisions=validate(json.loads(op.read_text())["decisions"],b)
+        # IDs curtos só no pedido ao Codex; persistência mantém os hashes originais.
+        short={str(j+1):row for j,row in enumerate(b)}
+        payload=[{**row,"id":j} for j,row in short.items()]
+        schema["properties"]["decisions"]["items"]["properties"]["id"]["enum"]=list(short)
+        schema["properties"]["decisions"]["minItems"]=len(b)
+        schema["properties"]["decisions"]["maxItems"]=len(b)
+        instruction=RULES+"\nDevolve exatamente uma decisão por ID curto, sem repetir ou omitir nenhum. Para manter/excluir/rever, devolve question como string vazia; só escreve a nova pergunta se reformular.\n"+json.dumps(payload,ensure_ascii=False)
+        decisions=None
+        for attempt in range(1,4):
+            with tempfile.TemporaryDirectory() as d:
+                sp=Path(d)/"schema.json"; op=Path(d)/"result.json"
+                sp.write_text(json.dumps(schema))
+                cmd=["codex","--ask-for-approval","never","-c","model_reasoning_effort=low","exec","--sandbox","read-only","--skip-git-repo-check","--output-schema",str(sp),"--json","-o",str(op),"--model",a.model,"-"]
+                try:
+                    res=subprocess.run(cmd,input=instruction,text=True,capture_output=True,timeout=300)
+                except subprocess.TimeoutExpired:
+                    print("Timeout; progresso preservado",flush=True)
+                    break
+                if res.returncode or not op.exists():
+                    print("Interrompido; progresso preservado",res.stderr[-1500:],flush=True)
+                    break
+                try:
+                    result=json.loads(op.read_text())["decisions"]
+                    validate_ids=[d["id"] for d in result]
+                    if len(validate_ids)!=len(short) or set(validate_ids)!=set(short):
+                        raise ValueError("IDs omitidos, inválidos ou repetidos")
+                    converted=[]
+                    for d in result:
+                        row=short[d["id"]]
+                        if d["decision"]!="reformular" and d["question"] not in ("",row["question"]):
+                            raise ValueError("Pergunta alterada sem decisão reformular")
+                        converted.append({**d,"id":row["id"],"question":d["question"] if d["decision"]=="reformular" else row["question"]})
+                    decisions=validate(converted,b)
+                    break
+                except (ValueError,TypeError,KeyError,AttributeError) as err:
+                    log=root/f"invalid_{a.split}_{i:05d}_{attempt}.txt"
+                    log.write_text(op.read_text(encoding="utf-8"),encoding="utf-8")
+                    print(f"Lote {i+1}: tentativa {attempt}/3 inválida: {err}",flush=True)
+        if decisions is None:
+            print("Lote pendente. Volta a executar para retomar.",flush=True)
+            break
         dump(f,decisions); new+=1
         print(a.split,i+1,"/",len(batches),dict(Counter(d["decision"] for d in decisions)),flush=True)
     out=[]
