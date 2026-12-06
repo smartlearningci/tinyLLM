@@ -19,7 +19,7 @@ def checks(row):
     for t in row["tasks"]:
         v=t.get("expected")
         if t["task"]=="extract_B":
-            if v not in ("Dobro da receita","Metade da receita") and not re.fullmatch(r"[1-9]\d* pessoas",v or ""):
+            if v not in ("Dobro da receita","Metade da receita","1 pessoa") and not re.fullmatch(r"[1-9]\d* pessoas",v or ""):
                 flags.append("alvo B incompatível com tools_c1")
         if t["task"]=="extract_C":
             m=re.fullmatch(r"Tenho ("+NUM+r") (.+)\.",normalizar(v or ""))
