@@ -21,7 +21,7 @@ mkdir -p "$TARGET"
 cp "$SRC/config.json" "$TARGET/"
 git -C "$DEST" add -- "auditorias/$NAME/config.json"
 for SPLIT in train validation test; do
-  for PREFIX in propostas segunda_revisao resumo_segunda_revisao; do
+  for PREFIX in propostas segunda_revisao resumo_segunda_revisao plano resumo_plano; do
     FILE="${PREFIX}_${SPLIT}.json"
     if [[ -f "$SRC/$FILE" ]]; then
       cp "$SRC/$FILE" "$TARGET/"
