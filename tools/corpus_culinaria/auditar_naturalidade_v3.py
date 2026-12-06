@@ -18,6 +18,15 @@ REFORMULAR: frase burocrática, matemática, traduzida literalmente, PT-BR ou po
 EXCLUIR: pedido artificial sem reformulação credível, classe errada, dados contraditórios ou pedido B fora do contrato do MVP (apenas N pessoas, dobro ou metade; não ajuste por ingrediente, percentagem ou fator arbitrário). Pedidos destes tipos classificados J podem ser mantidos apenas se naturais e realmente não suportados. Não transformar B em C.
 REVER: não é possível determinar a intenção, compatibilidade ou fidelidade da reformulação com segurança.
 Exemplos: 'Ajusta usando o fator 9' -> excluir em B; 'Ajuste proporcional de 150%' -> excluir em B; 'Usando 225 g de bacalhau como limite' -> excluir em B; 'Somos seis, quanto preciso?' -> manter B; 'Só tenho dois ovos. Chega?' -> manter C; 'Confirma a quantidade em falta, sabendo que tenho 15 morangos' -> reformular 'Tenho 15 morangos. Quantos me faltam?'.
+REGRAS PRIORITÁRIAS APÓS REVISÃO DO PILOTO:
+- Assume receita ativa, mas não assumes um ingrediente anteriormente mencionado nem outros dados conversacionais inexistentes. C exige ingrediente identificável e quantidade disponível; se faltar um deles, rever a etiqueta ou excluir o exemplo, não inventar o referente.
+- B aceita QUALQUER número inteiro positivo de pessoas, incluindo 19 ou 25. N pessoas significa isso mesmo, não um limite máximo. Não excluir por quantidade invulgar apenas. Excluir B por fator arbitrário, percentagem ou ajuste proporcional a um ingrediente, mesmo que a frase possa ficar natural. Dobro e metade são suportados.
+- D é substituição de ingredientes, não equipamentos. J inclui escolha de recipientes, substituição de equipamentos, custos, nutrição e novos pratos, se o pedido for claro. F é uma técnica culinária, incluindo pedidos curtos como 'Desfiar bacalhau'. Não confundir naturalidade com suporte atual: D a H são intenções previstas, não tools implementadas nesta fase.
+- Preferir a linguagem oral quotidiana. 'Fico aquém da quantidade necessária', 'Disponho de', 'Que procedimento aparece no passo', 'Que medida ... devo usar no preparado', 'nesta operação' e construções burocráticas semelhantes devem ser reformuladas quando preservável. Ex.: 'Tenho 350 ml de vinho branco. Chega?', 'O que faço no passo 18?'. Não eliminar termos culinários legítimos nem pedidos curtos estilo pesquisa.
+- Zero unidades deve poder ser expresso como 'Não tenho nenhum limão. Quanto me falta?', se preservar a intenção original. Nunca produzir 'Só tenho 0 limões' como melhoria.
+- Não reformular apenas por ausência de acento, pontuação, tratamento formal legítimo ou variação natural. 'Quantos minutos deixo as ameijoas a abrir?' pode ser mantida.
+- Não aceitar manter quando a própria justificação contradiz a etiqueta. Se houver conflito entre tarefas ou intenção mista sem regra clara, rever.
+- Verificar também a extração esperada, mas não modificar a pergunta para esconder um alvo errado. Se o alvo não corresponde ao contrato ou à pergunta, rever.
 Não corrigir respostas nem inventar dados. Não converter a dificuldade legítima em motivo de exclusão. Não alterar frases só por estilo pessoal. A reformulação deve ser coloquial PT-PT, não uma frase de manual."""
 def key(q):
     return " ".join(unicodedata.normalize("NFKC",q).casefold().split())
@@ -64,7 +73,7 @@ def validate(decisions,batch):
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--data",required=True)
-    p.add_argument("--out",default="dados/culinaria/auditoria_naturalidade_v3")
+    p.add_argument("--out",default="dados/culinaria/auditoria_naturalidade_v3_r2")
     p.add_argument("--model",default="gpt-6-luna")
     p.add_argument("--limit",type=int,default=5,help="Novos lotes nesta execução; 0 = todos")
     p.add_argument("--batch",type=int,default=20)
