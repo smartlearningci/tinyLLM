@@ -4,6 +4,8 @@ import argparse, hashlib, json, subprocess, tempfile, unicodedata
 from pathlib import Path
 from collections import Counter
 from tokenizers import Tokenizer
+from workers_conhecimento import run_batches, record_usage
+import time
 HASH="e7da31235ce7a28f52d45797ed68fd453072b904ab6d755844f50fe9cdfb550b"
 POLICY="""Revê criticamente cada texto didático de culinária PT-PT. Usa AO90, vocabulário de Portugal, linguagem natural e rigor técnico. Não copies fontes nem inventes factos. Corrige afirmações excessivamente gerais, confusão entre técnicas, massa/peso, dispersão/dissolução, métodos possíveis versus obrigatórios. Não uses textura, cor ou tempo como garantia de segurança alimentar. Não introduzas recomendações de segurança alimentar não verificadas, temperaturas internas, conservação ou instruções para grupos vulneráveis. Assinala como verificar_externamente qualquer questão de segurança ou facto técnico material cuja correção não possas assegurar. Mantém o tema original; não transformes em perguntas/respostas. Evita fórmulas repetidas e generalizações. Se o texto estiver correto, conserva-o integralmente. Decisões: manter, corrigir, verificar_externamente, excluir. Para corrigir, fornece o texto integral corrigido. Para as outras decisões, conserva o original. Todas as decisões são propostas, não certificação factual."""
 def digest(b):return hashlib.sha256(b).hexdigest()
@@ -18,8 +20,9 @@ def main():
     p.add_argument("--model",default="gpt-6-luna")
     p.add_argument("--batch",type=int,default=5)
     p.add_argument("--limit",type=int,default=0)
+    p.add_argument("--workers",type=int,default=8)
     a=p.parse_args()
-    if a.batch<1 or a.limit<0:p.error("Parâmetros inválidos")
+    if a.batch<1 or a.limit<0 or a.workers<1:p.error("Parâmetros inválidos")
     root=Path(a.root);src=root/"textos_piloto.json";raw=src.read_bytes()
     rows=json.loads(raw);notes_doc=json.loads(Path(a.notes).read_text());notes={x["id"]:x["notes"] for x in notes_doc["documents"]}
     if len({r["id"] for r in rows})!=len(rows):raise ValueError("ID original repetido")
@@ -42,8 +45,9 @@ def main():
         return x
     pending=[r for r in rows if not cachepath(r).exists()]
     batches=[pending[i:i+a.batch] for i in range(0,len(pending),a.batch)]
-    for i,b in enumerate(batches):
-        if a.limit and i>=a.limit:break
+    jobs=list(enumerate(batches))
+    if a.limit:jobs=jobs[:a.limit]
+    def worker(i,b):
         short={str(j+1):r for j,r in enumerate(b)}
         inputs=[{"id":j,"area":r["area"],"topic":r["topic"],"text":r["text"],"review_notes":notes.get(r["id"],"")} for j,r in short.items()]
         schema={"type":"object","properties":{"reviews":{"type":"array","minItems":len(b),"maxItems":len(b),"items":{"type":"object","properties":{"id":{"type":"string","enum":list(short)},"decision":{"type":"string","enum":["manter","corrigir","verificar_externamente","excluir"]},"text":{"type":"string"},"reason":{"type":"string"}},"required":["id","decision","text","reason"],"additionalProperties":False}}},"required":["reviews"],"additionalProperties":False}
@@ -52,8 +56,10 @@ def main():
             with tempfile.TemporaryDirectory() as d:
                 sp=Path(d)/"schema.json";op=Path(d)/"result.json";sp.write_text(json.dumps(schema))
                 cmd=["codex","--ask-for-approval","never","-c","model_reasoning_effort=medium","exec","--sandbox","read-only","--skip-git-repo-check","--output-schema",str(sp),"--json","-o",str(op),"--model",a.model,"-"]
+                started=time.monotonic()
                 try:res=subprocess.run(cmd,input=POLICY+"\n"+json.dumps(inputs,ensure_ascii=False),text=True,capture_output=True,timeout=300,cwd=d)
                 except subprocess.TimeoutExpired:print("Timeout; cache preservada");break
+                record_usage(root,"review_"+str(i)+"_"+str(attempt),res.stdout,time.monotonic()-started,res.returncode==0 and op.exists())
                 if res.returncode or not op.exists():print(res.stderr[-1500:]);break
                 try:
                     items=json.loads(op.read_text())["reviews"]
@@ -66,12 +72,14 @@ def main():
                     results=converted;break
                 except (ValueError,TypeError,KeyError,AttributeError) as e:
                     print("Tentativa inválida",attempt+1,e)
-        if results is None:break
+        if results is None:return False
         for r,v in results:dump(cachepath(r),v)
         print("Lote",i+1,"/",len(batches),dict(Counter(v["decision"] for r,v in results)),flush=True)
+        return True
+    execution=run_batches(jobs,worker,a.workers)
     reviewed=[check(r,json.loads(cachepath(r).read_text())) for r in rows if cachepath(r).exists()]
     dup=Counter(key(x["text"]) for x in reviewed if x["decision"] in ("manter","corrigir"))
-    summary={"status":"REVIEW_ONLY","source_sha256":digest(raw),"review_model":a.model,"total":len(rows),"reviewed":len(reviewed),"pending":len(rows)-len(reviewed),"decisions":dict(Counter(x["decision"] for x in reviewed)),"candidate_tokens":sum(x["tokens"] for x in reviewed if x["decision"] in ("manter","corrigir")),"duplicate_candidates_extra":sum(n-1 for n in dup.values()),"training_authorized":False}
+    summary={"execution":execution,"status":"REVIEW_ONLY","source_sha256":digest(raw),"review_model":a.model,"total":len(rows),"reviewed":len(reviewed),"pending":len(rows)-len(reviewed),"decisions":dict(Counter(x["decision"] for x in reviewed)),"candidate_tokens":sum(x["tokens"] for x in reviewed if x["decision"] in ("manter","corrigir")),"duplicate_candidates_extra":sum(n-1 for n in dup.values()),"training_authorized":False}
     dump(root/"segunda_revisao.json",reviewed);dump(root/"resumo_segunda_revisao.json",summary)
     print(json.dumps(summary,ensure_ascii=False,indent=2))
 if __name__=="__main__":main()
