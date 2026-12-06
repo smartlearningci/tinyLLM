@@ -159,7 +159,8 @@ def escala(r, extraido):
         elif extraido=="Metade da receita":
             fator=Fraction(1,2)
         else:
-            m=re.fullmatch(r"(\d+) pessoas",extraido)
+            # Aceitar o singular natural e preservar compatibilidade com o formato anterior.
+            m=re.fullmatch(r"(\d+) pessoas","1 pessoas" if extraido=="1 pessoa" else extraido)
             if not m or not re.fullmatch(r"[1-9]\d*",str(r.get("servings",""))):
                 return "Não foi possível confirmar o número de doses."
             fator=Fraction(int(m[1]),int(r["servings"]))
