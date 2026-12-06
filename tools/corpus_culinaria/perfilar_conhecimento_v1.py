@@ -32,9 +32,11 @@ def main():
         path=Path(a.tokenizer)
         if path.is_dir():
             try:
-                from transformers import PreTrainedTokenizerFast
-                tok=PreTrainedTokenizerFast.from_pretrained(str(path),local_files_only=True)
-                if len(tok)!=8000: raise ValueError("Vocabulário diferente de 8000")
+                from tokenizers import Tokenizer
+                tokenizer_file=path/"tokenizer.json"
+                if hashlib.sha256(tokenizer_file.read_bytes()).hexdigest()!="e7da31235ce7a28f52d45797ed68fd453072b904ab6d755844f50fe9cdfb550b": raise ValueError("Hash do tokenizer diferente do modelo base")
+                tok=Tokenizer.from_file(str(tokenizer_file))
+                if tok.get_vocab_size()!=8000: raise ValueError("Vocabulário diferente de 8000")
                 tok_status="loaded"
             except (ImportError,OSError,ValueError) as e:
                 tok=None;tok_status="unavailable: "+type(e).__name__
@@ -54,7 +56,7 @@ def main():
                 count["marked_eligible"]+=str(row["training_eligible"])=="1"
                 count["nonempty_documents"]+=bool(text)
                 if tok is not None:
-                    n=len(tok.encode(text,add_special_tokens=False))
+                    n=len(tok.encode(text,add_special_tokens=False).ids)
                     lens["document_tokens"].append(n);count["over_511_tokens"]+=n>511
                 units=p.get("steps",[]) if table!="articles" else p.get("paragraphs",[])
                 for unit in units:
@@ -62,7 +64,7 @@ def main():
                     lens["unit_words"].append(len(unit.split()))
                     steps[hashlib.sha256(key(unit).encode()).hexdigest()]+=1
                     if tok is not None:
-                        n=len(tok.encode(unit,add_special_tokens=False));lens["unit_tokens"].append(n);count["units_over_511_tokens"]+=n>511
+                        n=len(tok.encode(unit,add_special_tokens=False).ids);lens["unit_tokens"].append(n);count["units_over_511_tokens"]+=n>511
                 if table=="recipes":
                     categories[str(p.get("category") or "unknown")]+=1
                     evidence=p.get("time_evidence",[])
