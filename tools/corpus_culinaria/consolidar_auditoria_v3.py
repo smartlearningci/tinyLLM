@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Consolidar auditorias e decisões explícitas. Produz um plano, nunca reescreve V2."""
-import argparse, json
+import argparse, json, re
 from pathlib import Path
 from collections import Counter
 from copy import deepcopy
@@ -56,6 +56,17 @@ def main():
         elif i in proposals:
             s=proposals[i]; decision=s["decision"]; q=s["proposed_question"]; reason=s["reason"]
             state="retencao_provisoria" if decision=="manter" and not checks(r) else "segunda_pendente"
+        # Política E: a interface atual não expõe passos numerados.
+        # Não inventar uma ação/ingrediente para salvar um exemplo sem receita.
+        # Só intervém em exemplos de classificação E já auditados; V2 intacto.
+        numbered_step=r"\b(?:passo|etapa|fase|instrução)\s*(?:número\s*|n[.º°]*\s*)?\d+\b"
+        if decision is not None and all(t["task"]=="classify" and t["label"]=="E" for t in r["tasks"]) and re.search(numbered_step,r["question"],re.I):
+            decision="excluir"
+            q=r["question"]
+            new_label=None
+            target_changes={}
+            reason="Política E: passos numerados não fazem parte da interface atual; recuperar exemplos apenas com contexto de receita real, sem inventar ações."
+            state="exclusao_politica_E"
         candidate=deepcopy(r)
         if decision=="reclassificar":
             if new_label not in tuple("ABCDEFGHIJK") or not all(t["task"]=="classify" for t in r["tasks"]) or q!=r["question"]: raise ValueError("Reclassificação exige apenas tarefas classify e pergunta intacta")
