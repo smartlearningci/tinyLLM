@@ -19,7 +19,7 @@ def main():
     if not 0<a.threshold<=1:p.error("Limiar inválido")
     root=Path(a.root);out=root/"auditoria_conjunta";out.mkdir(parents=True,exist_ok=True)
     candidates=[];excluded=[];sources={};ids=set()
-    for folder in ("piloto_original","expansao_original"):
+    for folder in ("piloto_original","expansao_original","expansao_contextual"):
         d=root/folder;raw=(d/"textos_piloto.json").read_bytes()
         original=json.loads(raw);reviews_raw=(d/"segunda_revisao.json").read_bytes()
         reviews=json.loads(reviews_raw);summary=json.loads((d/"resumo_segunda_revisao.json").read_text())
