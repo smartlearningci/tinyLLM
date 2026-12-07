@@ -38,10 +38,18 @@ def main():
                 sp=Path(d)/"schema.json";op=Path(d)/"result.json";sp.write_text(json.dumps(schema))
                 cmd=["codex","--ask-for-approval","never","-c","model_reasoning_effort=medium","exec","--sandbox","read-only","--skip-git-repo-check","--output-schema",str(sp),"--json","-o",str(op),"--model",a.model,"-"]
                 start=time.monotonic()
-                try:res=subprocess.run(cmd,input=POLICY+"\n"+json.dumps(inputs,ensure_ascii=False),text=True,capture_output=True,timeout=300,cwd=d)
-                except subprocess.TimeoutExpired:return False
+                try:res=subprocess.run(cmd,input=POLICY+"\n"+json.dumps(inputs,ensure_ascii=False),text=True,capture_output=True,timeout=600,cwd=d)
+                except subprocess.TimeoutExpired:
+                    print("Timeout Codex",i+1,"tentativa",attempt+1,"(600 s)",flush=True)
+                    time.sleep(10)
+                    continue
                 record_usage(root,f"blind_review_{i}_{attempt}",res.stdout,time.monotonic()-start,res.returncode==0 and op.exists())
-                if res.returncode or not op.exists():print(res.stderr[-1000:]);return False
+                if res.returncode or not op.exists():
+                    detail=(res.stderr+"\n"+res.stdout)[-2500:]
+                    print("Falha Codex revisão",i+1,"tentativa",attempt+1,"exit",res.returncode,detail,flush=True)
+                    if re.search(r"usage limit|quota exceeded|insufficient_quota|authentication|unauthorized|sign in",detail,re.I):return False
+                    time.sleep(10)
+                    continue
                 try:
                     vv=json.loads(op.read_text())["reviews"]
                     if len(vv)!=len(short) or {v["id"] for v in vv}!=set(short):raise ValueError("IDs inválidos")
