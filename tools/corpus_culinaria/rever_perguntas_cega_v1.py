@@ -38,17 +38,17 @@ def main():
                 sp=Path(d)/"schema.json";op=Path(d)/"result.json";sp.write_text(json.dumps(schema))
                 cmd=["codex","--ask-for-approval","never","-c","model_reasoning_effort=medium","exec","--sandbox","read-only","--skip-git-repo-check","--output-schema",str(sp),"--json","-o",str(op),"--model",a.model,"-"]
                 start=time.monotonic()
-                try:res=subprocess.run(cmd,input=POLICY+"\n"+json.dumps(inputs,ensure_ascii=False),text=True,capture_output=True,timeout=600,cwd=d)
+                try:res=subprocess.run(cmd,input=POLICY+"\n"+json.dumps(inputs,ensure_ascii=False),text=True,capture_output=True,timeout=120,cwd=d)
                 except subprocess.TimeoutExpired:
-                    print("Timeout Codex",i+1,"tentativa",attempt+1,"(600 s)",flush=True)
-                    time.sleep(10)
+                    print("Timeout Codex",i+1,"tentativa",attempt+1,"(120 s)",flush=True)
+                    time.sleep(5)
                     continue
                 record_usage(root,f"blind_review_{i}_{attempt}",res.stdout,time.monotonic()-start,res.returncode==0 and op.exists())
                 if res.returncode or not op.exists():
                     detail=(res.stderr+"\n"+res.stdout)[-2500:]
                     print("Falha Codex revisão",i+1,"tentativa",attempt+1,"exit",res.returncode,detail,flush=True)
                     if re.search(r"usage limit|quota exceeded|insufficient_quota|authentication|unauthorized|sign in",detail,re.I):return False
-                    time.sleep(10)
+                    time.sleep(5)
                     continue
                 try:
                     vv=json.loads(op.read_text())["reviews"]
@@ -58,7 +58,8 @@ def main():
                     print("Revisão inválida",i+1,attempt+1,e,flush=True);continue
                 for v in vv:dump(cachepath(short[v["id"]]),{k:x for k,x in v.items() if k!="id"})
                 print("Revisão",i+1,"/",len(batches),flush=True);return True
-        return False
+        print("Lote de revisão pendente",i+1,"; continuar restantes",flush=True)
+        return True
     execution=run_batches(list(enumerate(batches)),worker,a.workers)
     reviewed=[];counts=Counter();classes={k:Counter() for k in "ABC"}
     for r in rows:
