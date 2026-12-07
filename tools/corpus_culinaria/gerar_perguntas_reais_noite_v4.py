@@ -154,7 +154,7 @@ def main():
         rows=validate(json.loads(partial.read_text()),rec,False) if partial.exists() else []
         if partial.exists() and rows!=json.loads(partial.read_text()):raise ValueError("Cache parcial divergente")
         n=len(rec["scenarios"])
-        for attempt in range(6):
+        for attempt in range(3):
             count=Counter(x["scenario"] for x in rows)
             needed={j:2-count[j] for j in range(1,n+1) if count[j]<2}
             if not needed:break
@@ -166,17 +166,17 @@ def main():
                 sp=Path(d)/"schema.json";op=Path(d)/"result.json";sp.write_text(json.dumps(schema))
                 cmd=["codex","--ask-for-approval","never","-c","model_reasoning_effort=medium","exec","--sandbox","read-only","--skip-git-repo-check","--output-schema",str(sp),"--json","-o",str(op),"--model",a.model,"-"]
                 start=time.monotonic()
-                try:res=subprocess.run(cmd,input=POLICY+repair+"\n"+json.dumps(payload,ensure_ascii=False),text=True,capture_output=True,timeout=600,cwd=d)
+                try:res=subprocess.run(cmd,input=POLICY+repair+"\n"+json.dumps(payload,ensure_ascii=False),text=True,capture_output=True,timeout=120,cwd=d)
                 except subprocess.TimeoutExpired:
-                    print("Timeout Codex",i+1,"tentativa",attempt+1,"(600 s)",flush=True)
-                    time.sleep(10)
+                    print("Timeout Codex",i+1,"tentativa",attempt+1,"(120 s)",flush=True)
+                    time.sleep(5)
                     continue
                 record_usage(root,f"questions_{i}_{attempt}",res.stdout,time.monotonic()-start,res.returncode==0 and op.exists())
                 if res.returncode or not op.exists():
                     detail=(res.stderr+"\n"+res.stdout)[-2500:]
                     print("Falha Codex",i+1,"tentativa",attempt+1,"exit",res.returncode,"resultado",op.exists(),detail,flush=True)
                     if re.search(r"usage limit|quota exceeded|insufficient_quota|authentication|unauthorized|sign in",detail,re.I):return False
-                    time.sleep(10)
+                    time.sleep(5)
                     continue
                 try:items=json.loads(op.read_text())["questions"]
                 except (ValueError,TypeError,KeyError):continue
