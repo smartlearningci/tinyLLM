@@ -83,8 +83,9 @@ def main():
     root=Path(a.out);root.mkdir(parents=True,exist_ok=True)
     spec={"db_sha256":sha(db.read_bytes()),"tokenizer_sha256":HASH,"model":a.model,"seed":a.seed,"recipes":a.recipes,"stage":a.stage,"policy_sha256":sha(POLICY.encode()),"script_sha256":sha(Path(__file__).read_bytes()),"tools_sha256":sha(Path(c.__file__).read_bytes())}
     conf=root/"config.json"
-    if conf.exists() and json.loads(conf.read_text())!=spec:raise ValueError("Configuração alterada; usar nova pasta")
-    dump(conf,spec)
+    previous=json.loads(conf.read_text()) if conf.exists() else None
+    if previous and {k:v for k,v in previous.items() if k!="script_sha256"}!={k:v for k,v in spec.items() if k!="script_sha256"}:
+        raise ValueError("Configuração alterada; usar nova pasta")
     with closing(sqlite3.connect(db.resolve().as_uri()+"?mode=ro",uri=True)) as con:
         records=con.execute("SELECT url,payload,training_permission,training_eligible FROM recipes ORDER BY url").fetchall()
     random.Random(a.seed).shuffle(records)
@@ -115,42 +116,80 @@ def main():
     categories=Counter(str(r["category"]) for r in selected)
     targets=Counter(x["label"] for r in selected for x in r["scenarios"])
     if not selected:raise ValueError("Seleção vazia")
-    dump(root/"selecionadas_local.json",selected)
-    def validate(items,rec):
+    selection=root/"selecionadas_local.json"
+    if previous and selection.exists() and json.loads(selection.read_text())!=selected:
+        raise ValueError("Seleção alterada; não reutilizar cache")
+    if previous and not selection.exists() and any(root.glob("batch_*.json")):
+        raise ValueError("Cache sem seleção original")
+    if previous and previous!=spec:
+        backup=root/("config_anterior_"+previous["script_sha256"][:12]+".json")
+        if not backup.exists():dump(backup,previous)
+    dump(conf,spec)
+    dump(selection,selected)
+    def validate_one(x,rec,seen):
         n=len(rec["scenarios"])
-        if len(items)!=2*n:raise ValueError("Número de perguntas incorreto")
-        count=Counter();seen=set();rows=[]
+        idx=int(x["scenario"]);q=x["question"].strip()
+        if not 1<=idx<=n:raise ValueError("Cenário inexistente")
+        if not 8<=len(q)<=180 or "\n" in q or not q.endswith("?"):raise ValueError("Comprimento, quebra de linha ou pontuação inválidos")
+        if key(q) in seen:raise ValueError("Pergunta repetida")
+        if re.search(r"\b(?:fator|multiplicador|passo\s+n?[.º°]*\s*\d+)\b|quantidades de todos os ingredientes",q,re.I):raise ValueError("Linguagem artificial")
+        if re.search(r"\b(?:quanto sobra|quanto é que sobra|quanto vai sobrar|quanto me sobra|quanto devo retirar)\b",q,re.I):raise ValueError("Excedente não suportado")
+        s=rec["scenarios"][idx-1]
+        return {"recipe_id":rec["recipe_id"],"scenario":idx,"question":q,"label":s["label"],"parameter":s["parameter"],"tool_result":s["tool_result"],"case":s.get("case"),"status":"pending_semantic_review","training_authorized":False}
+    def validate(items,rec,complete=True):
+        n=len(rec["scenarios"]);count=Counter();seen=set();rows=[]
         for x in items:
-            idx=int(x["scenario"]);q=x["question"].strip()
-            if not 1<=idx<=n or not 8<=len(q)<=180 or "\n" in q or not q.endswith("?") or key(q) in seen:raise ValueError("Pergunta inválida ou repetida")
-            if re.search(r"\b(?:fator|multiplicador|passo\s+n?[.º°]*\s*\d+)\b|quantidades de todos os ingredientes",q,re.I):raise ValueError("Linguagem artificial")
-            if re.search(r"\b(?:quanto sobra|quanto é que sobra|quanto vai sobrar|quanto me sobra|quanto devo retirar)\b",q,re.I):raise ValueError("Excedente não suportado")
-            seen.add(key(q));count[idx]+=1
-            s=rec["scenarios"][idx-1]
-            rows.append({"recipe_id":rec["recipe_id"],"scenario":idx,"question":q,"label":s["label"],"parameter":s["parameter"],"tool_result":s["tool_result"],"case":s.get("case"),"status":"pending_semantic_review","training_authorized":False})
-        if any(count[i]!=2 for i in range(1,n+1)):raise ValueError("Cobertura incorreta")
+            row=validate_one(x,rec,seen);idx=row["scenario"]
+            count[idx]+=1
+            if count[idx]>2:raise ValueError("Cenário excedente")
+            seen.add(key(row["question"]));rows.append(row)
+        if complete and any(count[i]!=2 for i in range(1,n+1)):raise ValueError("Cobertura incorreta")
         return rows
-    def make_schema(n):return {"type":"object","properties":{"questions":{"type":"array","minItems":2*n,"maxItems":2*n,"items":{"type":"object","properties":{"scenario":{"type":"integer","minimum":1,"maximum":n},"question":{"type":"string"}},"required":["scenario","question"],"additionalProperties":False}}},"required":["questions"],"additionalProperties":False}
+    def make_schema(needed):
+        n=sum(needed.values())
+        return {"type":"object","properties":{"questions":{"type":"array","minItems":n,"maxItems":n,"items":{"type":"object","properties":{"scenario":{"type":"integer","enum":list(needed)},"question":{"type":"string"}},"required":["scenario","question"],"additionalProperties":False}}},"required":["questions"],"additionalProperties":False}
     def worker(i,rec):
         f=root/f"batch_{i:04d}.json"
-        schema=make_schema(len(rec["scenarios"]))
-        # No recipe title, URL, instructions or full ingredient list sent to generation.
-        payload=[{"scenario":j,"label":s["label"],"parameter":s["parameter"]} for j,s in enumerate(rec["scenarios"],1)]
-        for attempt in range(3):
+        partial=root/f"partial_{i:04d}.json"
+        rows=validate(json.loads(partial.read_text()),rec,False) if partial.exists() else []
+        if partial.exists() and rows!=json.loads(partial.read_text()):raise ValueError("Cache parcial divergente")
+        n=len(rec["scenarios"])
+        for attempt in range(6):
+            count=Counter(x["scenario"] for x in rows)
+            needed={j:2-count[j] for j in range(1,n+1) if count[j]<2}
+            if not needed:break
+            schema=make_schema(needed)
+            payload=[{"scenario":j,"label":rec["scenarios"][j-1]["label"],"parameter":rec["scenarios"][j-1]["parameter"],"number_of_questions":k} for j,k in needed.items()]
+            accepted=[{"scenario":x["scenario"],"question":x["question"]} for x in rows]
+            repair="\nATENÇÃO: para este pedido, a quantidade number_of_questions por cenário prevalece sobre a instrução de duas perguntas. Não repitas nenhuma pergunta já aceite. Cada pergunta deve terminar em ?. Perguntas já aceites: "+json.dumps(accepted,ensure_ascii=False)
             with tempfile.TemporaryDirectory() as d:
                 sp=Path(d)/"schema.json";op=Path(d)/"result.json";sp.write_text(json.dumps(schema))
                 cmd=["codex","--ask-for-approval","never","-c","model_reasoning_effort=medium","exec","--sandbox","read-only","--skip-git-repo-check","--output-schema",str(sp),"--json","-o",str(op),"--model",a.model,"-"]
                 start=time.monotonic()
-                try:res=subprocess.run(cmd,input=POLICY+"\n"+json.dumps(payload,ensure_ascii=False),text=True,capture_output=True,timeout=300,cwd=d)
+                try:res=subprocess.run(cmd,input=POLICY+repair+"\n"+json.dumps(payload,ensure_ascii=False),text=True,capture_output=True,timeout=300,cwd=d)
                 except subprocess.TimeoutExpired:return False
                 record_usage(root,f"questions_{i}_{attempt}",res.stdout,time.monotonic()-start,res.returncode==0 and op.exists())
                 if res.returncode or not op.exists():
                     print(res.stderr[-1000:]);return False
-                try:rows=validate(json.loads(op.read_text())["questions"],rec)
-                except (ValueError,TypeError,KeyError,AttributeError) as e:
-                    print("Lote inválido",i+1,attempt+1,e,flush=True);continue
-                dump(f,rows);print("Receita",i+1,"/",len(selected),len(rows),"perguntas",flush=True);return True
-        return False
+                try:items=json.loads(op.read_text())["questions"]
+                except (ValueError,TypeError,KeyError):continue
+                seen={key(x["question"]) for x in rows}
+                for x in items:
+                    try:
+                        row=validate_one(x,rec,seen);idx=row["scenario"]
+                        if idx not in needed or count[idx]>=2:raise ValueError("Cenário não solicitado ou completo")
+                    except (ValueError,TypeError,KeyError,AttributeError) as e:
+                        print("Pergunta rejeitada",i+1,attempt+1,str(e),flush=True);continue
+                    rows.append(row);seen.add(key(row["question"]));count[idx]+=1
+                dump(partial,rows)
+                print("Receita",i+1,"/",len(selected),len(rows),"/",2*n,"perguntas válidas",flush=True)
+        if len(rows)==2*n:
+            dump(f,validate(rows,rec));partial.unlink(missing_ok=True)
+            print("Receita concluída",i+1,"/",len(selected),flush=True)
+        else:
+            print("Receita pendente",i+1,"faltam",2*n-len(rows),"perguntas; continuar restantes",flush=True)
+        # Content failure is isolated, not a service failure. Final completion gate remains strict.
+        return True
     jobs=[(i,r) for i,r in enumerate(selected) if not (root/f"batch_{i:04d}.json").exists()]
     execution=run_batches(jobs,worker,a.workers)
     rows=[];seen=set();duplicates=0
@@ -169,7 +208,7 @@ def main():
     dump(root/"perguntas_local.json",rows)
     public=[{k:v for k,v in r.items() if k!="tool_result"} for r in rows]
     dump(root/"perguntas_para_revisao.json",public)
-    summary={"status":"REVIEW_ONLY","training_authorized":False,"recipes_selected":len(selected),"recipes_completed":sum((root/f"batch_{i:04d}.json").exists() for i in range(len(selected))),"eligible_pool":len(ordered),"availability_by_class":availability,"recipe_targets":targets,"questions_expected":sum(2*len(r["scenarios"]) for r in selected),"questions":len(rows),"duplicates_removed":duplicates,"classes":dict(Counter(r["label"] for r in rows)),"categories":dict(categories),"execution":execution,"limitations":["Only clean A list, B full scaling and C explicit simple quantities; no ambiguous quantities or other intents","Semantic review and independent arithmetic checks still required","Source permissions remain unverified; no training export"]}
+    summary={"status":"REVIEW_ONLY","training_authorized":False,"recipes_selected":len(selected),"recipes_completed":sum((root/f"batch_{i:04d}.json").exists() for i in range(len(selected))),"eligible_pool":len(ordered),"availability_by_class":availability,"recipe_targets":targets,"questions_expected":sum(2*len(r["scenarios"]) for r in selected),"recipes_pending":[i+1 for i in range(len(selected)) if not (root/f"batch_{i:04d}.json").exists()],"partial_recipes":sum((root/f"partial_{i:04d}.json").exists() for i in range(len(selected))),"questions":len(rows),"duplicates_removed":duplicates,"classes":dict(Counter(r["label"] for r in rows)),"categories":dict(categories),"execution":execution,"limitations":["Only clean A list, B full scaling and C explicit simple quantities; no ambiguous quantities or other intents","Semantic review and independent arithmetic checks still required","Source permissions remain unverified; no training export"]}
     dump(root/"resumo.json",summary);print(json.dumps(summary,ensure_ascii=False,indent=2))
     if summary["recipes_completed"]!=len(selected):raise SystemExit(2)
 if __name__=="__main__":main()
