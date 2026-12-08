@@ -171,6 +171,9 @@ class Assistant:
                     print("[3] Python:",result,flush=True)
                     return result
             print("[3] Python:\n"+result,flush=True)
+            if c in "AB":
+                print("[4] Python: apresentação direta, sem geração redundante.",flush=True)
+                return expected
             try:
                 answer=self.generate("Tarefa: Responder com base no resultado da ferramenta.\nPergunta: "+q+"\nResultado da ferramenta:\n"+result+"\nResposta:")
                 print("[4] LLM:",answer,flush=True)
