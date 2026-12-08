@@ -8,6 +8,7 @@ from pathlib import Path
 from fractions import Fraction
 from contextlib import closing
 import tools_c1 as tools
+import ingredientes_normalizados as ingredient_index
 
 MAX_PEOPLE = 12  # limite doméstico provisório
 REFUSE = "Nesta versão só posso ajustar receitas para 1 a 12 pessoas."
@@ -171,10 +172,18 @@ class Assistant:
             else:
                 param=self.generate("Tarefa: Extrair quantidade disponível e ingrediente.\nPergunta: "+q+"\nParâmetro:")
                 print("[2] Parâmetro:",param,flush=True)
-                error=guard_c(q,param)
-                if error:
-                    print("[CONTROLO] Pedido recusado:",error,flush=True)
-                    return error
+                if re.fullmatch(r"Tenho "+tools.NUM+r" (?:kg|mg|g|ml|dl|cl|l)\s+.+\.",tools.normalizar(param),re.I):
+                    canonical=ingredient_index.resolve_mass_volume(normalizar_pedido(q),param,r)
+                    if canonical is None:
+                        print("[CONTROLO] Sem correspondência única e fundamentada para quantidade/unidade/ingrediente.",flush=True)
+                        return "Não foi possível confirmar uma quantidade comparável para esse ingrediente."
+                    print("[2b] Ingrediente resolvido na receita:",canonical,flush=True)
+                    param=canonical
+                else:
+                    error=guard_c(q,param)
+                    if error:
+                        print("[CONTROLO] Pedido recusado:",error,flush=True)
+                        return error
                 result=tools.falta(r,param)
                 if result=="A quantidade disponível é suficiente.":
                     expected="Sim. A quantidade que tens é suficiente."
@@ -213,6 +222,7 @@ def main():
     parser.add_argument("--self-test",action="store_true")
     args=parser.parse_args()
     self_test()
+    ingredient_index.self_test()
     if args.self_test: return
     if not args.model: parser.error("--model é obrigatório")
     db=Path(args.db).resolve()
