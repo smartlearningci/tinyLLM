@@ -68,9 +68,10 @@ def resolve_mass_volume(question, parameter, recipe):
     # Match the ingredient explicitly after the available quantity and unit.
     # Require the phrase to end at punctuation or an allowed conversational suffix.
     prefix=r"(?<![\w.,/])"+re.escape(nums[0])+r"\s+"+re.escape(p[2].casefold())+r"\s+(?:de\s+)?"
-    end=r"(?=\s*(?:[.?!,;]|$)|\s+(?:em casa|no armário|na despensa|no frigorífico|chega|chegam|é suficiente|dá para|para esta receita|para isto)\b)"
+    end=r"(?=\s*(?:[.?!,;]|$)|\s+(?:em casa|no armário|na despensa|no frigorífico|chega|chegam|é suficiente|dá para|consigo fazer|para esta receita|para isto)\b)"
+    catalog=index_recipe(recipe)
     matches=[]
-    for item in index_recipe(recipe):
+    for item in catalog:
         if any(re.search(prefix+re.escape(a)+end,q) for a in item["aliases"] if a):
             matches.append(item)
     if len(matches)!=1:return None
@@ -81,7 +82,7 @@ def resolve_mass_volume(question, parameter, recipe):
     # ingredient, or a known alias, unambiguously. Never allow a conflicting
     # recognized ingredient from the same recipe.
     generated=key(p[3])
-    others=[x for x in index_recipe(recipe) if x["index"]!=item["index"]]
+    others=[x for x in catalog if x["index"]!=item["index"]]
     if any(generated in x["aliases"] for x in others):return None
     return "Tenho "+p[1]+" "+p[2].casefold()+" de "+item["name"]+"."
 
