@@ -12,9 +12,20 @@ import tools_c1 as tools
 MAX_PEOPLE = 12  # limite doméstico provisório
 REFUSE = "Nesta versão só posso ajustar receitas para 1 a 12 pessoas."
 
+NUM_WORDS = {"zero":0,"um":1,"uma":1,"dois":2,"duas":2,"três":3,"tres":3,"quatro":4,"cinco":5,"seis":6,"sete":7,"oito":8,"nove":9,"dez":10,"onze":11,"doze":12,"treze":13,"catorze":14,"quatorze":14,"quinze":15,"dezasseis":16,"dezassete":17,"dezoito":18,"dezanove":19,"vinte":20,"trinta":30,"quarenta":40,"cinquenta":50,"sessenta":60,"setenta":70,"oitenta":80,"noventa":90,"cem":100,"cento":100,"mil":1000}
+UNITS = {"grama":"g","gramas":"g","quilograma":"kg","quilogramas":"kg","quilo":"kg","quilos":"kg","mililitro":"ml","mililitros":"ml","litro":"l","litros":"l"}
+def normalizar_pedido(question):
+    q=question.casefold()
+    # Converter apenas um numeral simples junto de unidade explícita.
+    words=r"\b(?:"+"|".join(NUM_WORDS)+r")\b"
+    pattern=r"\b("+"|".join(NUM_WORDS)+r")\s+(?=(?:pessoas?|"+ "|".join(UNITS)+r"|kg|g|ml|l|ovos?)\b)"
+    if len(re.findall(words,q))==1 and not re.search(r"\d|[-−+]\s*\w",q):
+        q=re.sub(pattern,lambda m:str(NUM_WORDS[m[1]])+" ",q)
+    q=re.sub(r"(?<=\d)\s+("+"|".join(UNITS)+r")\b",lambda m:" "+UNITS[m[1]],q)
+    return q
+
 def guard_b(question, parameter, recipe):
-    # MVP conservador: números escritos em algarismos ou dobro/metade.
-    q = question.casefold()
+    q = normalizar_pedido(question)
     numbers = re.findall(r"\d+", q)
     if numbers and (len(numbers) != 1 or re.search(r"[-−+]\s*\d|\d[.,/]\d", q)):
         return "Confirma um único número inteiro de pessoas."
@@ -31,7 +42,7 @@ def guard_b(question, parameter, recipe):
         return None
     if parameter not in {"Dobro da receita", "Metade da receita"} or numbers:
         return "Confirma se pretendes o dobro, a metade ou um número de pessoas."
-    double = bool(re.search(r"\b(dobro|dobrar|duplicar)\b", q))
+    double = bool(re.search(r"\b(dobro|dobrar|dobra|duplicar|duplica)\b", q))
     half = bool(re.search(r"\b(metade|meia receita)\b", q))
     if double == half or (parameter == "Dobro da receita") != double:
         return "Confirma se pretendes o dobro ou a metade."
@@ -45,7 +56,7 @@ def guard_b(question, parameter, recipe):
 
 def guard_c(question, parameter):
     # Não aceitar uma quantidade numérica diferente da pergunta.
-    q = tools.normalizar(question.casefold())
+    q = tools.normalizar(normalizar_pedido(question))
     p = re.fullmatch(r"Tenho ("+tools.NUM+r") (.+)\.", tools.normalizar(parameter))
     if not p:
         return "Confirma a quantidade e o ingrediente."
@@ -73,6 +84,10 @@ def self_test():
         ("dobro aceite",guard_b("Quero o dobro", "Dobro da receita",r) is None),
         ("metade aceite",guard_b("Quero metade", "Metade da receita",r) is None),
         ("dobro acima do limite",guard_b("Quero o dobro","Dobro da receita",{"servings":8})==REFUSE),
+        ("seis pessoas",guard_b("Afinal somos seis pessoas.","6 pessoas",r) is None),
+        ("dobra",guard_b("Dobra as quantidades.","Dobro da receita",r) is None),
+        ("vinte mililitros",guard_c("Tenho vinte mililitros de água.","Tenho 20 ml de água.") is None),
+        ("número composto recusado",guard_b("Cento e doze pessoas","12 pessoas",r) is not None),
         ("quantidade C fiel",guard_c("Tenho 2 ovos. Chegam?","Tenho 2 ovos.") is None),
         ("quantidade C alterada",guard_c("Tenho 20 ovos.","Tenho 2 ovos.") is not None),
         ("ingrediente C alterado",guard_c("Tenho 2 ovos.","Tenho 2 cebolas.") is not None),
