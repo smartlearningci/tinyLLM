@@ -34,6 +34,10 @@ def sha(p):
     return h.hexdigest()
 def norm(s):return " ".join(s.split()) if isinstance(s,str) else None
 def eq(a,b):return isinstance(a,str) and isinstance(b,str) and norm(a)==norm(b)
+def parameter_eq(a,b):
+    if eq(a,b):return True
+    if not isinstance(a,str) or not isinstance(b,str):return False
+    return re.fullmatch(r"1 pessoas?",a) is not None and re.fullmatch(r"1 pessoas?",b) is not None
 def fmt(x):
     x=Fraction(x)
     if x.denominator==1:return str(x.numerator)
@@ -56,7 +60,7 @@ def eligible(r):
     for e in entries(r):
         t=e.get("text","")
         m=SIMPLE.fullmatch(t.strip())
-        if not m or e.get("kind")!="ingredient" or tools.pendente(e):continue
+        if not m or e.get("kind") in {"section","equipment","extraction_artifact"} or tools.pendente(e):continue
         n,u,name=m.groups();u=u.lower();name=name.lower().strip()
         if frac(n)<=0 or len(name)>45 or any(w in name for w in ("quanto baste","a gosto"," ou "," para ")):continue
         if sum(name in x.casefold() for x in raw)!=1:continue
@@ -72,7 +76,7 @@ def make_cases(rows,seed):
         for q in rng.sample(A,3):add(idx,"A",q)
         targets=rng.sample([n for n in range(1,13) if n!=servings],3)
         for q,n in zip(rng.sample(B,3),targets):
-            add(idx,"B",q.format(n=n),f"{n} "+("pessoa" if n==1 else "pessoas"),oracle=str(Fraction(n,servings)))
+            add(idx,"B",q.format(n=n).replace("1 pessoas","1 pessoa") if n==1 else q.format(n=n),f"{n} "+("pessoa" if n==1 else "pessoas"),oracle=str(Fraction(n,servings)))
         if servings*2<=12:add(idx,"B",rng.choice(DOUBLE),"Dobro da receita",oracle="2")
         if servings>=2:add(idx,"B",rng.choice(HALF),"Metade da receita",oracle="1/2")
         for need,u,name in rng.sample(eligible(r),min(2,len(eligible(r)))):
@@ -129,7 +133,7 @@ def audit(bot,r,case):
                 factor=Fraction(case["oracle"]);lines=tv.splitlines();checks=[]
                 for e in entries(r):
                     m=SIMPLE.fullmatch(e.get("text","").strip())
-                    if not m or e.get("kind")!="ingredient" or tools.pendente(e):continue
+                    if not m or e.get("kind") in {"section","equipment","extraction_artifact"} or tools.pendente(e):continue
                     n,u,name=m.groups()
                     matches=[]
                     for line in lines:
@@ -145,13 +149,13 @@ def audit(bot,r,case):
             independent=eq(final,reference)
     elif k=="limit":reference=mvp.REFUSE
     elif k=="negative":reference="Esta funcionalidade ainda não está disponível."
-    elif k=="ambiguous":reference=None
+    elif k=="ambiguous":reference="Não foi possível confirmar uma quantidade comparável para esse ingrediente."
     final_ok=eq(final,reference) if reference is not None else None
     if k in ("limit","negative"):final_ok=bool(final_ok and tool is None)
     if c=="B" and independent is False:final_ok=False
     return dict(case,observed=observed,prob=classification[1] if classification else None,
         class_ok=observed==c if c!="A2" else None,extraction=extraction,
-        parameter_ok=eq(extraction,p) if p is not None else None,
+        parameter_ok=parameter_eq(extraction,p) if p is not None else None,
         tool_ok=eq(tv,tool_reference) if tool_reference is not None else None,
         independent_ok=independent,checked_lines=checked_lines,
         generation_attempted=any(x["stage"]=="generate" for x in calls),
@@ -185,9 +189,11 @@ def main():
     a.add_argument("--db",default="dados/culinaria/culinaria.sqlite")
     a.add_argument("--recipes",type=int,default=100)
     a.add_argument("--seed",type=int,default=42)
-    a.add_argument("--out",default="relatorios_locais/mvp_abc_massivo_v1")
+    a.add_argument("--out",default="relatorios_locais/mvp_abc_massivo_v2")
     a.add_argument("--device",default="cpu",choices=["cpu","cuda"])
     a.add_argument("--verbose",action="store_true")
+    a.add_argument("--min-c",type=int,default=500)
+    a.add_argument("--min-c-recipes",type=int,default=80)
     args=a.parse_args()
     mvp.self_test()
     model_sha=sha(Path(args.model)/"model.safetensors")
@@ -210,6 +216,18 @@ def main():
             if pools[key] and len(rows)<args.recipes:rows.append(pools[key].pop())
     if not rows:raise SystemExit("Nenhuma receita elegível.")
     cases=make_cases(rows,args.seed)
+    # Acrescentar receitas elegíveis para C até atingir a cobertura mínima.
+    candidates=[x for key,pool in pools.items() if key[1] for x in pool]
+    rng.shuffle(candidates)
+    c_count=sum(x["cls"]=="C" and x["kind"]=="supported" for x in cases)
+    c_recipes=len({x["recipe"] for x in cases if x["cls"]=="C" and x["kind"]=="supported"})
+    while (c_count<args.min_c or c_recipes<args.min_c_recipes) and candidates:
+        row=candidates.pop();idx=len(rows);rows.append(row)
+        extra=[x for x in make_cases([row],args.seed+idx) if x["cls"]=="C" and x["kind"]=="supported"]
+        for x in extra:x.update(id=len(cases)+1,recipe=idx);cases.append(x)
+        c_count+=len(extra);c_recipes+=bool(extra)
+    print("[CONTROLO] Cobertura C:",c_count,"perguntas em",c_recipes,"receitas",flush=True)
+    if c_count<args.min_c or c_recipes<args.min_c_recipes:raise SystemExit("Cobertura C insuficiente; rever esquema e filtros antes de executar.")
     root=Path(args.out);root.mkdir(parents=True,exist_ok=True)
     config=dict(model_sha=model_sha,db_sha=sha(db),script_sha=sha(__file__),mvp_sha=sha(mvp.__file__),tools_sha=sha(tools.__file__),tokenizer_sha=sha(Path(args.model)/"tokenizer.json"),seed=args.seed,device=args.device,recipes=[x[0] for x in rows],cases=cases)
     cfg=root/"config.json";journal=root/"resultados.jsonl"
@@ -243,6 +261,8 @@ def main():
                 if len(results)%50==0:summary(results)
     report=summary(results)
     (root/"resumo.json").write_text(json.dumps(report,ensure_ascii=False,indent=2))
+    from visualizar_mvp_abc import render
+    render(root)
     print("[OK] Relatórios locais:",root,flush=True)
     print("Exploratório: templates manuais, repetição entre receitas, sem auditoria de sobreposição com treino. Não publicar config ou resultados completos no GitHub público.",flush=True)
 if __name__=="__main__":main()
