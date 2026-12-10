@@ -106,7 +106,7 @@ def audit(runner,qs,job):
         "available":{"type":"string"}},n)
     def validate(x):
         assert_items(x,"decisions",n,lambda r:type(r.get("id")) is int and
-            r.get("label") in CLASSES and type(r.get("certain")) is bool and type(r.get("natural")) is bool
+            isinstance(r.get("label"),str) and r["label"] in list(CLASSES) and type(r.get("certain")) is bool and type(r.get("natural")) is bool
             and isinstance(r.get("reason"),str) and isinstance(r.get("available"),str))
     res=runner.call("audit",payload,prompt,sch,validate)
     return sorted(res["decisions"],key=lambda r:r["id"])
@@ -252,10 +252,20 @@ def audit_old(a,runner,raw,work):
 
 def old_selection(raw,votes,held):
     keep=[]; replay=[]; reserve=[]; bins=defaultdict(lambda:defaultdict(list))
+    # A normalização forte também deteta variantes de pontuação. Conflitos
+    # de alvo ficam todos reservados; redundâncias guardam apenas uma linha.
+    buckets=defaultdict(list)
     for r in raw["train"]:
         d=votes[r["question"]]; c=r["label"]
         if not(d["label"]==c and d["certain"] and d["natural"]) or norm(r["question"]) in held:
             reserve.append(dict(row=r,reason="blind_audit_or_heldout",decision=d));continue
+        buckets[norm(r["prompt"])].append(r)
+    for rr in buckets.values():
+        if len({r["completion"] for r in rr})>1:
+            reserve.extend(dict(row=r,reason="normalized_prompt_target_conflict") for r in rr)
+            continue
+        r=rr[0];c=r["label"]
+        reserve.extend(dict(row=x,reason="normalized_prompt_duplicate") for x in rr[1:])
         if r["task"]=="classify":bins[c][r["group"]].append(r)
         else:replay.append(r)
     for c in CLASSES:
