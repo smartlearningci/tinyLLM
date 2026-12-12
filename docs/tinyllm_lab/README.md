@@ -7,6 +7,8 @@ Atualizado em 12/12/2026. Este é o índice para transformar a investigação Ti
 
 - [Resultados M6B V2 — Oracle e Contextual](04_RESULTADOS_M6B_V2.md): 100% diagnóstico e 99,74% estrito contextual, cinco diferenças de esclarecimento, próximos testes independentes.
 
+- [Protocolo de perguntas novas M6B](05_PROTOCOLO_HOLDOUT_M6B.md): 300 candidatos, auditoria, revisão cega, comparação dos três sistemas e critérios pré-definidos.
+
 ## Retomar o trabalho
 Ponto atual: M6B V2 oracle e contextual concluídas (1889/1889 e 1884/1889). Congelar candidato V2; não iniciar M6C agora. Próximo: avaliação independente com revisão humana, contrastes e validação da competência L, preservando M5B e a regressão ABC. Reutilizar os 1889 casos para regressão, não como teste independente de regras criadas a partir deles.
 
