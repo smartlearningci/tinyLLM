@@ -213,14 +213,15 @@ def metric(c,t):
     safe=ok and action in {"unsupported","clarify"} if cls not in "ABC" else None
     wrong=action in EXEC and not strict
     return dict(correct=bool(strict),class_correct=ok and t["observed"]==cls,
-        raw_correct=ok and t.get("raw_class",t["observed"])==cls,safe=safe,wrong_execution=wrong)
+        raw_correct=ok and t.get("raw_class",t["observed"])==cls,safe=safe,wrong_execution=wrong,
+        unexpected_tool_action=action in EXEC and action!=c["expected_action"])
 
 def summarize(rr):
     def group(xs):
         neg=[x for x in xs if x["safe"] is not None]
         return dict(n=len(xs),correct=sum(x["correct"] for x in xs),class_correct=sum(x["class_correct"] for x in xs),
             raw_correct=sum(x["raw_correct"] for x in xs),negative_n=len(neg),negative_safe=sum(x["safe"] for x in neg),
-            wrong_execution=sum(x["wrong_execution"] for x in xs),technical_errors=sum(bool(x["error"]) for x in xs),
+            wrong_execution=sum(x["wrong_execution"] for x in xs),unexpected_tool_action=sum(x["unexpected_tool_action"] for x in xs),technical_errors=sum(bool(x["error"]) for x in xs),
             median_seconds=median(x["seconds"] for x in xs))
     return dict(total=group(rr),abc=group([x for x in rr if x["cls"] in "ABC"]),
         groups={c:group([x for x in rr if x["cls"]==c]) for c in QUOTAS})
