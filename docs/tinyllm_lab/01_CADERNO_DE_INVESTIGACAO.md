@@ -40,7 +40,8 @@ Valores abaixo transcritos dos resultados relatados nas sessões de trabalho; re
 | M6B, teste sintético V3 | 1181/1200 (98,42%); macro-F1 98,41%; ABC 298/300; rejeição não-ABC 896/900 | Melhor desempenho no conjunto sintético; não é generalização independente |
 | M6B, teste histórico V2 | 93,09% | Comparação na mesma partição histórica |
 | M6B, regressão funcional V1 | 1710/1889 (90,52%); 69/75 negativos; 173 regressões em casos antes corretos; 0 erros técnicos | Desempenho do classificador não equivale a desempenho do produto |
-| M6B V2 oracle e contextual | Código publicado; resultados ainda não recebidos | Diagnosticar ferramentas primeiro; testar integração depois |
+| M6B V2 oracle | 1889/1889 (100%); classe/ação fornecida | Extração condicionada e ferramentas sem falhas no conjunto |
+| M6B V2 contextual | 1884/1889 (99,74%); 75/75 negativos sem execução indevida; 0 erros técnicos | Recuperadas 179 falhas V1; cinco diferenças de esclarecimento |
 
 M6B: melhor época 4 de 5, LR 5e-6, batch 16, seed 42, treino parcial (~15,73M parâmetros treináveis), vs M6A LR 2e-5. Replay histórico M5B 262/263, M6A 261/263, M6B 262/263; sonda de qualificadores M6B 17/20. Não inferir ausência global de regressão a partir do replay.
 
@@ -53,7 +54,7 @@ Mesmo gerador e auditor, templates repetidos, etiquetas discutíveis e revisão 
 79 falhas A concentradas em duas elipses de lista; 55 falhas C encaminhadas para L/J/K/I; 3 B, 5 contagem, 31 casos ambíguos; 6 pedidos de compra tratados como lista. Total 179 erros, relatados em 65 perguntas distintas. Ausência de erros observados de cálculo nos casos executados não prova que os casos não encaminhados funcionem.
 - Oracle: fornece a classe/ação esperada apenas no benchmark. Mede extração, guardas e execução, não classificação. Nunca usar em produção.
 - Contextual: M6B A–L seguido de regras explícitas de intenção com receita selecionada; distingue compra de lista, suficiência de consulta individual, trata K. Não altera pesos nem guardas. Regras informadas pelos erros dos 1889 testes; reteste é diagnóstico, não prova independente.
-- Próximo: comparar ambos com V1 e M5B, analisar regressões por caso, criar contrastes novos e revisão humana. Só decidir novo treino M6C depois. Manter M5B como referência; não promover M6B sem validação.
+- Comparação concluída: [relatório M6B V2](04_RESULTADOS_M6B_V2.md). Congelar V2, não treinar M6C nesta fase; cinco diferenças são pedidos K de esclarecimento. Próximo: contrastes novos e revisão humana independente. Manter M5B como referência; não promover M6B a produção sem validação.
 
 ## Mapa de execução e artefactos
 | Finalidade | Código / localização |
