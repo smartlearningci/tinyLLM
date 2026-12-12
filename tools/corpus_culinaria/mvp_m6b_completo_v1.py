@@ -41,7 +41,7 @@ class Session:
     def __init__(self,bot,con,recipe,substitutions=(),read=input,show=print):
         self.bot=bot;self.con=con;self.recipe=recipe
         self.substitutions=substitutions;self.read=read;self.show=show
-        self.step_index=1
+        self.step_index=None
         self.last_question=None
     def choose(self,q,options):return ask_choice(q,options,self.read,self.show)
     def confirm(self,label):return self.choose(label,[(True,"Sim"),(False,"Não")]) is True
@@ -126,6 +126,8 @@ class Session:
         else:self.show("Não percebi bem o pedido. Podes reformular ou usar /corrigir para escolher o que pretendes.")
         return "clarify" if route=="K" else "unavailable"
     def navigate(self,delta):
+        if self.step_index is None:
+            self.show("Escolhe primeiro uma etapa da receita.");return
         n=self.step_index+delta
         x=c.step(self.recipe,n)
         if x["status"]=="ok":
@@ -151,6 +153,7 @@ def self_test():
         con.execute("CREATE TABLE techniques(url,title,quality_status,safety_status,payload)")
         s=Session(Fake(),con,recipe,read=lambda _:next(answers),show=out.append)
         assert s.handle("Pergunta fictícia")=="ok" and out[-1]=="400 g de batata"
+        s.navigate(1);assert s.step_index is None
         assert s.handle("Etapa","E")=="ok" and s.step_index==1
         s.navigate(1);assert s.step_index==2
         s.navigate(1);assert s.step_index==2
