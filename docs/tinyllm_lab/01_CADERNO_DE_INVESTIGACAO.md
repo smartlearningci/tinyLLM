@@ -78,3 +78,6 @@ Data e ID; pergunta de investigação; hipótese; versão/commit; hashes e orige
 
 ## Holdout exploratório concluído (12/12/2026)
 Ver [resultados e decisão](06_RESULTADOS_HOLDOUT_M6B.md). M6B puro 258/300 classificações; contextual 253/300. Não promover V2. Próximo: isolar tratamento K, ranking de parâmetros e guardas B/C, preservando a segurança; decidir treino apenas após diagnóstico.
+
+## Decisão após discussão do holdout
+[Prioridade à cobertura e recuperação de diálogo](07_ESTRATEGIA_COBERTURA_E_RECUPERACAO.md). Suspender otimização isolada ABC e novo treino até avaliação global. Primeiros contratos L/E/G/H/F/D publicados; testar localmente e integrar modelo.
