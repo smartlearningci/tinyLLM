@@ -35,3 +35,6 @@ Por piloto: problema, utilizadores, fontes de verdade, intenções, ações perm
 
 ## Decisão após holdout exploratório
 [Resultados](06_RESULTADOS_HOLDOUT_M6B.md): não promover regras V2; priorizar classificação pelo modelo e validações de contrato/segurança. Diagnosticar rejeições de parâmetros corretos. O piloto comercial requer dados e avaliação próprios; os resultados culinários não são uma garantia.
+
+## Experiência de recuperação de erros
+[Direção aprovada](07_ESTRATEGIA_COBERTURA_E_RECUPERACAO.md): não aumentar regras linguísticas. Reformulação, opções, correção, feedback voluntário e encaminhamento humano; medir conclusão da tarefa e não só a primeira resposta.
