@@ -32,3 +32,6 @@ Preços, horários, stock, vagas, condições e certificações devem vir de dad
 Smart AI Assistant (assistentes especializados), Smart AI Academy (formação), Smart AI Consulting (implementação e acompanhamento) e Smart AI Lab (investigação e experiências). Não são marcas registadas ou produtos lançados. Validar procura e proposta de valor antes de investimento relevante.
 ## Registo comercial mínimo
 Por piloto: problema, utilizadores, fontes de verdade, intenções, ações permitidas/proibidas, responsável humano, dados pessoais, métricas e critérios de aceitação, custos de operação, incidentes, versão do modelo, rollback e aprovação. A ausência de custo de API externa não elimina alojamento, desenvolvimento, manutenção e suporte.
+
+## Decisão após holdout exploratório
+[Resultados](06_RESULTADOS_HOLDOUT_M6B.md): não promover regras V2; priorizar classificação pelo modelo e validações de contrato/segurança. Diagnosticar rejeições de parâmetros corretos. O piloto comercial requer dados e avaliação próprios; os resultados culinários não são uma garantia.
