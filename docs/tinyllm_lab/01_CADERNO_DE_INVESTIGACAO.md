@@ -75,3 +75,6 @@ Local: ambiente Conda tinyllm-mvp; modelos/m5b_abc, modelos/m6b_abc; base dados/
 
 ## Modelo de registo para cada experiência futura
 Data e ID; pergunta de investigação; hipótese; versão/commit; hashes e origem dos dados e pesos; licenças; ambientes e versões; parâmetros; comandos; partições; métricas e denominadores; tempos e recursos; exemplos anonimizados; falhas e regressões; interpretação e limites; decisão; próxima ação; localização privada dos resultados. Separar sempre preparado / executado / validado / aprovado para publicação.
+
+## Holdout exploratório concluído (12/12/2026)
+Ver [resultados e decisão](06_RESULTADOS_HOLDOUT_M6B.md). M6B puro 258/300 classificações; contextual 253/300. Não promover V2. Próximo: isolar tratamento K, ranking de parâmetros e guardas B/C, preservando a segurança; decidir treino apenas após diagnóstico.
