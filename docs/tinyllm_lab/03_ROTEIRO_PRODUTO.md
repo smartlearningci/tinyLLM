@@ -13,7 +13,7 @@ Um motor comum de interpretação e encaminhamento; configuração por marca, se
 Preços, horários, stock, vagas, condições e certificações devem vir de dados atualizados e aprovados. Nunca inventar compromissos, aceitar pagamentos ou confirmar reservas sem autorização e confirmação do sistema. Recolher apenas os dados de contacto necessários e encaminhar com transparência. Para crianças, privilegiar interlocutor adulto, evitar recolha desnecessária de dados de menores.
 
 ## Plano por fases e critérios de passagem
-1. Concluir diagnóstico culinário: oracle/contextual, revisão humana, contrastes novos, comparação com referência M5B.
+1. Diagnóstico culinário oracle/contextual concluído: [100% e 99,74% no benchmark](04_RESULTADOS_M6B_V2.md). Faltam revisão humana e contrastes novos; não transferir estas métricas para o atendimento comercial.
 2. Extrair núcleo genérico: contrato de intenções, adaptadores de ferramentas, validação, logs, avaliação e testes. Preservar aplicação culinária como caso de ensino.
 3. Piloto Smart Learning: inventariar fontes oficiais internas, FAQ, mapa de intenções e ações permitidas; criar dataset com português europeu e pedidos de fora do domínio. Começar em ambiente de teste com contactos fictícios.
 4. Validar o piloto: consultas fundamentadas, encaminhamento, ambiguidade, recusas, tentativas de manipulação, separação entre marcas, privacidade, carga e latência. Definir limiares com a equipa comercial antes de medir. Testar com utilizadores reais autorizados e possibilidade de atendimento humano.
