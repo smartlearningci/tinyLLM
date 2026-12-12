@@ -70,3 +70,13 @@ Preparação local concluída: 151 técnicas, 76 artigos, 4348 receitas; 65 cand
 - D: 3 candidatos diretos de receita (IDs locais ainda por identificar), 1 âmbito por esclarecer, 3 conhecimento contextual de técnica/artigo, 5 orientações sem substituição individual definida, 53 não substituições. Pesquisa documental inicial tem baixa precisão e cobertura incompleta; não é avaliação do classificador. Há alternativas explícitas nos materiais de técnicas que não foram pesquisados (p.ex. alternativas de cebola, leite, natas), pelo que considerar essas fontes no próximo incremento sem generalizar equivalências.
 - Pacote local entregue com os 216 registos, colunas de triagem e notas, propostas D e script de consulta de IDs. Aprovações de qualidade, segurança e permissão de uso ficaram vazias; zero autorização automática. Não publicar os CSV nem conteúdo de fontes no GitHub. Originais intactos.
 Próximo: identificar IDs reais das propostas D, rever lote piloto F e D, compilar catálogo local; reconhecer que a interface F atual devolve passos sem todos os materiais e que D aceita apenas âmbito específico da receita. Não bloquear a cobertura global à espera da revisão de todos os registos, nem otimizar ABC isoladamente. Preparar estado de sessão e treino conjunto depois de integrar conhecimento autorizado.
+
+## Incremento 7 — mapeamento D e lote piloto (12/12/2026)
+Listagem local fornecida pelo utilizador: D38 coentros ID 0 (açorda), D58 molho hoisin/hoison ID 11 (pato). D63 excluído: a entrada ID 1 já é água com gás e limão; a evidência autoriza trocar água fresca indicada na embalagem por água com gás, não a troca inversa. Não associar uma alternativa à entrada errada. IDs confirmados por listagem, não por execução da BD neste ambiente.
+Pacote local Revisao_FD_Piloto.zip com 34 técnicas e 2 propostas D, resumo com SHA da BD original, CSV e rever.py. Aprovações continuam vazias; revisão interativa guarda apenas decisões explícitas, pode ser interrompida e retomada. Teste de gravação/saída feito numa cópia descartável, não aprovação real. Não publicar conteúdo das fontes no GitHub. Próximos comandos:
+```bash
+python revisao_fd_piloto/rever.py
+python -u tools/corpus_culinaria/fontes_fd_aprovadas_v1.py --review revisao_fd_piloto --out revisao_fd_piloto/catalogo_aprovado.json
+python -u tools/corpus_culinaria/mvp_m6b_completo_v3.py --debug --catalog revisao_fd_piloto/catalogo_aprovado.json
+```
+Não exigir revisão integral para continuar; F/D só disponibilizam registos aprovados e o catálogo não autoriza treino ou publicação. Duas alternativas específicas não dão cobertura geral a D. Depois do piloto, avançar para estado de sessão e treino conjunto, mantendo separados conhecimento validado e aprendizagem de interpretação.
