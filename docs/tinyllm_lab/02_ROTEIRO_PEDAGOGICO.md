@@ -20,7 +20,7 @@ Ensinar o ciclo completo de engenharia de IA, não apenas comandos de fine-tunin
 | 11. Otimização | Quantização, memória real, latência CPU, throughput | Por implementar e medir |
 | 12. Projeto final | API, interface, documentação, segurança, defesa do relatório | Por implementar |
 
-**Caso pedagógico central:** M6B 98,42% no teste sintético V3 e 90,52% no benchmark funcional; M5B 96,03% no mesmo benchmark. Perguntar: por que razão? Distinguir conjuntos e métricas; descobrir erros de encaminhamento; medir oracle e contextual. Mostrar que melhorar a loss não garante melhorar o produto. A V2 não é uma avaliação independente porque foi desenhada a partir de falhas conhecidas.
+**Caso pedagógico central:** M6B 98,42% no teste sintético V3 e 90,52% no benchmark funcional; M5B 96,03% no mesmo benchmark. Perguntar: por que razão? Distinguir conjuntos e métricas; descobrir erros de encaminhamento; medir oracle e contextual. Resultados observados: 100% oracle (encaminhamento fornecido), 99,74% contextual; cinco diferenças estritas de esclarecimento, 75/75 negativos sem execução indevida. Ver [relatório e exercício de avaliação](04_RESULTADOS_M6B_V2.md). Mostrar que melhorar a loss não garante melhorar o produto. A V2 não é uma avaliação independente porque foi desenhada a partir de falhas conhecidas.
 
 ## Curso 2 — Fine-tuning de modelos pequenos (12–16 h indicativas)
 Usar o mesmo caso de negócio e avaliação congelada para comparar TinyLLM com candidatos Gemma, Qwen e eventualmente outros. Escolher versões concretas, licenças e recursos disponíveis quando a experiência começar; não assumir permissões de redistribuição.
