@@ -50,3 +50,6 @@ Antes de publicar: revisão pedagógica, teste com participantes piloto, licenç
 
 ## Aula de ablação — resultado observado
 [Holdout M6B](06_RESULTADOS_HOLDOUT_M6B.md): 4 correções e 9 regressões de classe; 43 ganhos funcionais por mensagem K. Em 20/21 falhas B/C com classe correta, top-1 do ranking era o parâmetro esperado. Exercício: separar compreensão, extração, seleção, execução e adequação da resposta. Não usar os 300 casos como holdout futuro.
+
+## Recuperação de diálogo e aprendizagem com feedback
+[Referências e plano](07_ESTRATEGIA_COBERTURA_E_RECUPERACAO.md). Estudar abstenção, esclarecimento, SFT de correções, preferências e métricas multi-turno. Não confundir feedback de utilidade com validação factual.
