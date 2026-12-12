@@ -80,3 +80,12 @@ python -u tools/corpus_culinaria/fontes_fd_aprovadas_v1.py --review revisao_fd_p
 python -u tools/corpus_culinaria/mvp_m6b_completo_v3.py --debug --catalog revisao_fd_piloto/catalogo_aprovado.json
 ```
 Não exigir revisão integral para continuar; F/D só disponibilizam registos aprovados e o catálogo não autoriza treino ou publicação. Duas alternativas específicas não dão cobertura geral a D. Depois do piloto, avançar para estado de sessão e treino conjunto, mantendo separados conhecimento validado e aprendizagem de interpretação.
+
+## Incremento 8 — estado de sessão (decisão de adiar revisão F/D)
+O utilizador decidiu saltar rever.py e avançar. Nenhuma aprovação F/D inferida; catálogo piloto mantém-se candidato. F/D continuam disponíveis como contratos e fixtures, sem respostas reais não revistas. Não exigir catálogo preenchido para desenvolver conversação.
+Publicado [mvp_m6b_completo_v4.py](../../tools/corpus_culinaria/mvp_m6b_completo_v4.py). Estado local por sessão: receita original intacta, doses base/atuais, fator Fraction exato, último ingrediente L consultado e etapa ativa herdada de V3. B reutiliza a validação original e pede confirmação do total de doses; só alterações completas são persistidas. Dobro/metade referem-se à receita original nesta experiência, não ao último ajuste; limite 1–12 mantido. A/L e /receita usam quantidades ajustadas. C requer sucesso da validação original e usa vista ajustada mantendo entradas pendentes, podendo recusar comparações que deixaram de ser válidas. As etapas e tempos originais não são reescritos. /estado mostra a memória; trocar receita cria nova sessão. Não implica que o M6B saiba interpretar referências anafóricas; extração e contexto linguístico continuam por treinar, sem reclassificação por palavras-chave. Menus ainda existem.
+```bash
+git pull --ff-only && python -u tools/corpus_culinaria/mvp_m6b_completo_v4.py --self-test
+python -u tools/corpus_culinaria/mvp_m6b_completo_v4.py --debug
+```
+Código conferido via GitHub, testes locais ainda pendentes. Próximo incremento: desenhar formato único de ações/argumentos/contexto, preparar treino global com fixtures D/F e exemplos conversacionais, preservar replay e avaliações congeladas. Não voltar a otimizar cada classe isoladamente; treino M6C só após preparar dados e avaliação.
