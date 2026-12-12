@@ -29,3 +29,13 @@ Avaliar todas as competências, incluindo pedidos fora do domínio e ambíguos; 
 - Geifman e El-Yaniv, [Selective Classification](https://papers.neurips.cc/paper_files/paper/2017/hash/4a8423d5e91fda00bb7e46540e2b0cf1-Abstract.html), 2017: opção de abstenção e risco/cobertura.
 - Rafailov et al., [DPO](https://proceedings.neurips.cc/paper_files/paper/2023/hash/a85b405ed65c6477a4fe8302b5e06ce7-Abstract-Conference.html), 2023: otimização por preferências. Aplicabilidade ao TinyLLM não demonstrada; considerar SFT de correções primeiro.
 Pista de curso: construir um produto que consegue recuperar de erros, não tentar eliminar todas as falhas por regras. Separar experiência do utilizador de métricas de classificação, mostrar preferências vs factualidade e usar avaliações multi-turno. Transferência para Smart Learning/Educar+/Sci2Kids: alternativas, confirmação de pedidos, encaminhamento humano e feedback com autorização, sem adivinhar preços/disponibilidade.
+
+## Incremento 2 — integração experimental (12/12/2026)
+O utilizador executou `competencias_m6b_v1.py --self-test --inventory` com sucesso. Fixtures L/E/G/H/F/D aprovadas; base com 4348 receitas, 4348 com catálogo L e etapas E, 4340 com prep_minutes, 522 cook_minutes, 546 total_minutes, 1674 com menções explícitas de temperatura. Cobertura de dados, não qualidade factual ou inferência. 151 técnicas, zero aprovadas simultaneamente em qualidade/segurança; zero registos D ligados. Não confundir ausência de validação com inexistência de conhecimento.
+
+Novo [mvp_m6b_completo_v1.py](../../tools/corpus_culinaria/mvp_m6b_completo_v1.py): classificador M6B A–L, ABC congelado, L/E por seleção explícita, G/H mostram evidência disponível, I/J/K recuperação curta, F/D reconhecidas mas bloqueadas sem conhecimento aprovado. /corrigir oferece uma escolha de intenção ao utilizador (sem reclassificação automática); /seguinte, /anterior, /repetir são comandos de interface para etapa ativa. Sem treino, sem registo automático, sem escala persistente; seleção de parâmetros ainda não autónoma. Código novo confirmado no GitHub, teste local ainda pendente.
+```bash
+git pull --ff-only && python -u tools/corpus_culinaria/mvp_m6b_completo_v1.py --self-test
+python -u tools/corpus_culinaria/mvp_m6b_completo_v1.py --debug
+```
+Próximo: utilizar a CLI em conversas curtas, preparar fontes F/D e integração de argumentos; depois avaliar todas as competências em conjunto. Não voltar a otimizar isoladamente ABC. O modo assistido com escolhas é uma primeira ponte de recuperação, não o produto final nem prova de extração autónoma.
