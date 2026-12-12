@@ -39,3 +39,12 @@ git pull --ff-only && python -u tools/corpus_culinaria/mvp_m6b_completo_v1.py --
 python -u tools/corpus_culinaria/mvp_m6b_completo_v1.py --debug
 ```
 Próximo: utilizar a CLI em conversas curtas, preparar fontes F/D e integração de argumentos; depois avaliar todas as competências em conjunto. Não voltar a otimizar isoladamente ABC. O modo assistido com escolhas é uma primeira ponte de recuperação, não o produto final nem prova de extração autónoma.
+
+## Incremento 3 — primeiro diálogo real e seleção de argumentos (12/12/2026)
+O utilizador carregou M6B e executou V1 com uma receita real. Sete pedidos culinários, seis classes corretas: E quatro vezes, A e L uma vez cada; J indevido para "que igurte preciso". "sair" interpretado como I foi comando de interface, não pedido culinário. A lista A e a consulta L após escolha funcionaram; E não interpretou ordinal/seguinte, e os números do menu confundiram etapa com posição. Não é benchmark representativo.
+Novo [mvp_m6b_completo_v2.py](../../tools/corpus_culinaria/mvp_m6b_completo_v2.py) preserva V1 e ABC; ensaio few-shot de seleção de argumentos L/E pelo modelo, com catálogo e etapa atual. Escolha de letras por logits, opção de abstenção, contexto máximo 512 e no máximo 25 opções reais, confirmação por defeito, menu de recuperação. Modo --direct opcional experimental; nomes repetidos exigem confirmação mesmo nesse modo. Não há novo treino, não há regras de palavras-chave para interpretar ordinais/ingredientes. Prompt novo, inferência e qualidade ainda não verificadas. Aceita sair/trocar como comandos explícitos e corrige numeração de etapas no menu. Corrige a apresentação enganadora de 0% na segunda chamada ABC. Não resolver erros ortográficos com tabela de correções nesta fase. F/D continuam dependentes de fontes aprovadas.
+```bash
+git pull --ff-only && python -u tools/corpus_culinaria/mvp_m6b_completo_v2.py --self-test
+python -u tools/corpus_culinaria/mvp_m6b_completo_v2.py --debug
+```
+Teste curto: primeiro passo, próximo passo, segunda etapa, quantidade de camarão, erro ortográfico no iogurte, tempo e temperatura. Verificar propostas antes de confirmar. Depois avançar F/D, estado de doses e integração global, sem novo benchmark ABC isolado.
