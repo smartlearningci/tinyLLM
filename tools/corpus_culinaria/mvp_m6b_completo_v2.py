@@ -92,7 +92,7 @@ class Session(previous.Session):
         super().__init__(*args,**kwargs)
         self.direct=direct
         self.predictor=predictor
-    def select_parameter(self,route,q,options,context="",fallback_options=None):
+    def select_parameter(self,route,q,options,context="",fallback_options=None,force_confirm_ids=()):
         try:chosen,ranking=self.predictor(self.bot,route,q,options,context)
         except (ValueError,RuntimeError) as e:
             chosen,ranking=None,[]
@@ -103,7 +103,7 @@ class Session(previous.Session):
         valid={value:label for value,label in options}
         if chosen is not None and chosen in valid:
             self.show("Interpretei o pedido como: "+valid[chosen]+".")
-            if self.direct or confirmation(self.read,self.show):return chosen
+            if (self.direct and chosen not in force_confirm_ids) or confirmation(self.read,self.show):return chosen
         return self.choose("Qual destas opções pretendias?",fallback_options if fallback_options is not None else options)
     def handle(self,q,route=None):
         self.last_question=q
@@ -120,15 +120,17 @@ class Session(previous.Session):
             opts=[(x["id"],x["name"]) for x in catalog]
             # Do not let the model choose arbitrarily between identical names.
             # Ambiguous entries remain explicit choices with original text.
+            repeated=set()
             if len({label for _,label in opts})!=len(opts):
                 # Disambiguate only the repeated names, preserving source wording.
                 from collections import Counter
                 counts=Counter(label for _,label in opts)
+                repeated={x["id"] for x in catalog if counts[x["name"]]>1}
                 opts=[(x["id"],x["name"] if counts[x["name"]]==1 else x["original"]+f" (entrada {x['id']+1})") for x in catalog]
             fallback=[(x["id"],x["original"]) for x in catalog]
             if not opts:
                 self.show("Não tenho ingredientes confirmados.");return "unavailable"
-            i=self.select_parameter("L",q,opts,fallback_options=fallback)
+            i=self.select_parameter("L",q,opts,fallback_options=fallback,force_confirm_ids=repeated)
             if i is None:return "cancelled"
             x=c.quantity(r,i)
             if previous.show_result(x,self.show):self.show(x["text"])
