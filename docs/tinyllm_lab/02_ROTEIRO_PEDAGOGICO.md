@@ -47,3 +47,6 @@ Proposta: 20% dados e metodologia, 25% treino/implementação, 30% avaliação e
 ## Publicação
 Primeira edição em português; versão inglesa após validação. Udemy ou plataforma semelhante para alcance, plataforma Smart Learning para controlo e formação síncrona/empresarial para acompanhamento. Confirmar regras e condições de cada plataforma na data de publicação. 
 Antes de publicar: revisão pedagógica, teste com participantes piloto, licenças de código/modelos/corpora e uso de material gerado, remover dados pessoais e segredos, produzir dataset didático próprio quando necessário. Não publicar pesos ou dados sem autorização.
+
+## Aula de ablação — resultado observado
+[Holdout M6B](06_RESULTADOS_HOLDOUT_M6B.md): 4 correções e 9 regressões de classe; 43 ganhos funcionais por mensagem K. Em 20/21 falhas B/C com classe correta, top-1 do ranking era o parâmetro esperado. Exercício: separar compreensão, extração, seleção, execução e adequação da resposta. Não usar os 300 casos como holdout futuro.
